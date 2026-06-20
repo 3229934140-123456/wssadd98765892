@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String
+  displayName  String
+  role         String    // ADMIN | REVIEWER | AUTHOR
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  reviewsGiven   ReviewRecord[]  @relation("ReviewerRecords")
+  issuesCreated  Issue[]         @relation("AuthorIssues")
+  appealsFiled   Appeal[]        @relation("AppellantAppeals")
+  sentMessages   AppealMessage[] @relation("SenderMessages")
+  announcements  Announcement[]  @relation("AnnouncementAuthor")
+}
+
+model Issue {
+  id               Int      @id @default(autoincrement())
+  title            String
+  coverImage       String
+  synopsis         String
+  trialPages       String   // JSON array
+  authorStatement  String
+  ageRating        String   // GENERAL | TEENS | MATURE | ADULT
+  originalWorkTags String   // JSON array
+  contentWarnings  String   // JSON array
+  fileUrl          String
+  status           String   // PENDING | UNDER_REVIEW | APPROVED | REJECTED | NEEDS_REVISION | RESUBMITTED | REPORTED
+  reviewType       String   // NEW_SUBMISSION | RESUBMISSION | REPORT
+  authorId         Int
+  author           User     @relation("AuthorIssues", fields: [authorId], references: [id])
+  reportReason     String?
+  reportCount      Int      @default(0)
+  version          Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  reviewRecords ReviewRecord[]
+  versions      IssueVersion[]
+  appeals       Appeal[]
+  reports       ReaderReport[]
+}
+
+model IssueVersion {
+  id               Int      @id @default(autoincrement())
+  issueId          Int
+  issue            Issue    @relation(fields: [issueId], references: [id])
+  version          Int
+  title            String
+  coverImage       String
+  synopsis         String
+  trialPages       String   // JSON array
+  authorStatement  String
+  ageRating        String
+  originalWorkTags String   // JSON array
+  contentWarnings  String   // JSON array
+  fileUrl          String
+  snapshotAt       DateTime @default(now())
+  changeSummary    String?
+}
+
+model ReviewRecord {
+  id                 Int      @id @default(autoincrement())
+  issueId            Int
+  issue              Issue    @relation(fields: [issueId], references: [id])
+  reviewerId         Int
+  reviewer           User     @relation("ReviewerRecords", fields: [reviewerId], references: [id])
+  overallResult      String   // PASS | FAIL | PENDING
+  coverCheck         String   @default("PENDING")
+  synopsisCheck      String   @default("PENDING")
+  trialPagesCheck    String   @default("PENDING")
+  statementCheck     String   @default("PENDING")
+  ageRatingCheck     String   @default("PENDING")
+  tagsCheck          String   @default("PENDING")
+  warningsCheck      String   @default("PENDING")
+  selectedReasons    String   // JSON array
+  reviewNote         String   @default("")
+  suggestionToAuthor String   @default("")
+  reviewedAt         DateTime @default(now())
+}
+
+model ReviewReasonTemplate {
+  id        Int      @id @default(autoincrement())
+  category  String
+  reason    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Appeal {
+  id                Int      @id @default(autoincrement())
+  issueId           Int
+  issue             Issue    @relation(fields: [issueId], references: [id])
+  appellantId       Int
+  appellant         User     @relation("AppellantAppeals", fields: [appellantId], references: [id])
+  status            String   @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | REJECTED | CLOSED
+  title             String
+  description       String
+  supplementaryFiles String  // JSON array
+  versionBefore     Int
+  versionAfter      Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  messages AppealMessage[]
+}
+
+model AppealMessage {
+  id         Int      @id @default(autoincrement())
+  appealId   Int
+  appeal     Appeal   @relation(fields: [appealId], references: [id])
+  senderId   Int
+  sender     User     @relation("SenderMessages", fields: [senderId], references: [id])
+  content    String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model ReaderReport {
+  id           Int      @id @default(autoincrement())
+  issueId      Int
+  issue        Issue    @relation(fields: [issueId], references: [id])
+  reporterName String
+  reason       String
+  details      String
+  contact      String?
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+}
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  type      String   // PLATFORM_RULES | PROHIBITED_CONTENT | REVIEW_SCHEDULE | GENERAL
+  isPinned  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  authorId  Int
+  author    User     @relation("AnnouncementAuthor", fields: [authorId], references: [id])
+  validFrom DateTime?
+  validTo   DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
