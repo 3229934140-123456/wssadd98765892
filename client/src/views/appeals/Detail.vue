@@ -422,9 +422,9 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   ArrowLeft, User, Clock, Promotion, ArrowDown, SwitchButton, CircleCheckFilled, CircleCloseFilled,
-  Paperclip, Document, Link, Switch, Right, Rank, Warning, CircleCheck, Plus, ChatDotRound,
+  Paperclip, Document, Link, Switch, Right, Rank, Warning, CircleCheck, CircleClose, Plus, ChatDotRound,
   ChatLineSquare, Lock, Star, RefreshRight, Bell, Edit, Download, Search, InfoFilled,
-  UserFilled, CheckCircle, CloseCircle,
+  UserFilled,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/store/auth';
 import { getAppealDetail, updateAppealStatus, sendAppealMessage, assignAppeal, getReviewers } from '@/api';
@@ -482,8 +482,8 @@ const STATUS_LABELS = { PENDING: '待处理', UNDER_REVIEW: '处理中', APPROVE
 const getTimelineIcon = (item) => {
   if (item.initialStatus === 'PENDING') return Bell;
   if (item.type === 'SYSTEM') {
-    if (item.statusChange === '已通过' || item.statusChange === 'APPROVED') return CheckCircle;
-    if (item.statusChange === '已驳回' || item.statusChange === 'REJECTED') return CloseCircle;
+    if (item.statusChange === '已通过' || item.statusChange === 'APPROVED') return CircleCheck;
+    if (item.statusChange === '已驳回' || item.statusChange === 'REJECTED') return CircleClose;
     if (item.assigneeName) return UserFilled;
     return Bell;
   }

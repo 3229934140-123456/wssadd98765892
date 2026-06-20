@@ -250,7 +250,7 @@
 import { ref, reactive, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { Clock, Warning, Document, RefreshRight, Flag, User, Search, Edit, UserFilled, UserAdd, ArrowDown } from '@element-plus/icons-vue';
+import { Clock, Warning, Document, RefreshRight, Flag, User, Search, Edit, UserFilled, Plus, ArrowDown } from '@element-plus/icons-vue';
 import { getIssueList, getReviewers, batchAssignIssues, assignIssue, updateIssuePriority } from '@/api';
 import { useAuthStore } from '@/store/auth';
 
