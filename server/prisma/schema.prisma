@@ -16,12 +16,13 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  reviewsGiven   ReviewRecord[]  @relation("ReviewerRecords")
-  issuesCreated  Issue[]         @relation("AuthorIssues")
-  issuesAssigned Issue[]         @relation("AssignedIssues")
-  appealsFiled   Appeal[]        @relation("AppellantAppeals")
-  sentMessages   AppealMessage[] @relation("SenderMessages")
-  announcements  Announcement[]  @relation("AnnouncementAuthor")
+  reviewsGiven      ReviewRecord[]  @relation("ReviewerRecords")
+  issuesCreated     Issue[]         @relation("AuthorIssues")
+  issuesAssigned    Issue[]         @relation("AssignedIssues")
+  appealsFiled      Appeal[]        @relation("AppellantAppeals")
+  appealsAssigned   Appeal[]        @relation("AssignedAppeals")
+  sentMessages      AppealMessage[] @relation("SenderMessages")
+  announcements     Announcement[]  @relation("AnnouncementAuthor")
 }
 
 model Issue {
@@ -107,6 +108,8 @@ model Appeal {
   issue             Issue    @relation(fields: [issueId], references: [id])
   appellantId       Int
   appellant         User     @relation("AppellantAppeals", fields: [appellantId], references: [id])
+  assigneeId        Int?     // 当前处理人ID
+  assignee          User?    @relation("AssignedAppeals", fields: [assigneeId], references: [id])
   linkedReviewId    Int?     // 关联的审核记录ID，申诉针对哪次审核意见
   status            String   @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | REJECTED | CLOSED
   title             String
@@ -128,6 +131,7 @@ model AppealMessage {
   sender     User     @relation("SenderMessages", fields: [senderId], references: [id])
   content    String
   isInternal Boolean  @default(false)
+  messageType String   @default("REPLY") // SYSTEM | REPLY | INTERNAL_NOTE
   createdAt  DateTime @default(now())
 }
 

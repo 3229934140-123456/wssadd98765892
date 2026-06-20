@@ -250,6 +250,28 @@
               </ul>
             </div>
           </template>
+
+          <div v-if="form[item.key] === 'FAIL'" class="fail-reason-section mt-16">
+            <div class="section-label mb-8" style="color:#ef4444">
+              <el-icon style="margin-right:4px"><WarningFilled /></el-icon>
+              请选择不通过原因（可多选）
+            </div>
+            <el-checkbox-group v-model="form.reasonMappings[item.key]">
+              <el-checkbox
+                v-for="r in getFilteredReasons(item.key)"
+                :key="r.id"
+                :label="r.reason"
+                border
+                style="margin:0 10px 10px 0"
+              >
+                {{ r.reason }}
+              </el-checkbox>
+            </el-checkbox-group>
+            <div v-if="!form.reasonMappings[item.key] || form.reasonMappings[item.key].length === 0" class="reason-empty-tip">
+              <el-icon><CircleCloseFilled /></el-icon>
+              请至少选择一个原因
+            </div>
+          </div>
         </div>
       </div>
 
@@ -502,9 +524,35 @@ const form = reactive({
   tagsCheck: 'PENDING',
   warningsCheck: 'PENDING',
   selectedReasons: [],
+  reasonMappings: {
+    coverCheck: [],
+    synopsisCheck: [],
+    trialPagesCheck: [],
+    statementCheck: [],
+    ageRatingCheck: [],
+    tagsCheck: [],
+    warningsCheck: [],
+  },
   reviewNote: '',
   suggestionToAuthor: '',
 });
+
+const checkItemCategories = {
+  coverCheck: ['封面'],
+  synopsisCheck: ['简介'],
+  trialPagesCheck: ['试读页'],
+  statementCheck: ['作者声明'],
+  ageRatingCheck: ['分级相关'],
+  tagsCheck: ['标签'],
+  warningsCheck: ['分级相关', '合规', '其他'],
+};
+
+const getFilteredReasons = (key) => {
+  const categories = checkItemCategories[key] || [];
+  const allReasons = reasonTemplates.value.list || [];
+  const filtered = allReasons.filter(r => categories.includes(r.category));
+  return filtered.length > 0 ? filtered : allReasons;
+};
 
 const ageRatings = [
   { value: 'GENERAL', short: 'G', label: '全年龄', type: 'success', desc: '无任何敏感内容，适合所有读者', suggestedFor: 'TEENS' },
@@ -567,6 +615,9 @@ const previewTrialPage = (idx) => {
 };
 
 const onItemCheckChange = (key) => {
+  if (form[key] !== 'FAIL') {
+    form.reasonMappings[key] = [];
+  }
   const fails = checkItems.filter((i) => form[i.key] === 'FAIL').length;
   const passes = checkItems.filter((i) => form[i.key] === 'PASS').length;
   if (fails > 0) form.overallResult = 'FAIL';
@@ -579,13 +630,15 @@ const fillSuggestionTemplate = (type) => {
     form.suggestionToAuthor = `您好${name}！感谢您的投稿~\n\n您的作品整体质量非常不错，编辑部都很喜欢！不过在部分细节上还需要做些调整，以便顺利上架：\n\n`;
   } else if (type === 'issues') {
     form.suggestionToAuthor = `您好${name}，本次审核有以下需要调整的地方：\n\n`;
-    if (form.coverCheck === 'FAIL') form.suggestionToAuthor += `1. 【封面】${form.selectedReasons.find((r) => r.includes('封面')) || '请根据审核反馈调整'}\n`;
-    if (form.synopsisCheck === 'FAIL') form.suggestionToAuthor += `2. 【简介】${form.selectedReasons.find((r) => r.includes('简介')) || '请调整简介内容'}\n`;
-    if (form.trialPagesCheck === 'FAIL') form.suggestionToAuthor += `3. 【试读页】${form.selectedReasons.find((r) => r.includes('试读') || r.includes('剧透')) || '请检查试读页'}\n`;
-    if (form.statementCheck === 'FAIL') form.suggestionToAuthor += `4. 【作者声明】${form.selectedReasons.find((r) => r.includes('声明')) || '请补充完整声明'}\n`;
-    if (form.ageRatingCheck === 'FAIL') form.suggestionToAuthor += `5. 【年龄分级】${form.selectedReasons.find((r) => r.includes('分级')) || '请调整分级'}\n`;
-    if (form.tagsCheck === 'FAIL') form.suggestionToAuthor += `6. 【原作标签】${form.selectedReasons.find((r) => r.includes('标签')) || '请调整标签'}\n`;
-    if (form.warningsCheck === 'FAIL') form.suggestionToAuthor += `7. 【内容警告】${form.selectedReasons.find((r) => r.includes('警告') || r.includes('敏感')) || '请补充警告'}\n`;
+    let idx = 1;
+    checkItems.forEach(item => {
+      if (form[item.key] === 'FAIL') {
+        const reasons = form.reasonMappings[item.key] || [];
+        const reasonText = reasons.length > 0 ? reasons.join('；') : '请根据审核反馈调整';
+        form.suggestionToAuthor += `${idx}. 【${item.label}】${reasonText}\n`;
+        idx++;
+      }
+    });
     form.suggestionToAuthor += `\n修改完成后可重新提交审核，如有疑问欢迎通过申诉渠道沟通。期待您修改后的作品~ ✨`;
   } else if (type === 'pass') {
     form.suggestionToAuthor = `您好${name}！\n\n恭喜！您的作品已通过审核，即将上架。感谢您为读者带来这么棒的作品！\n\n后续如有任何问题，欢迎随时与平台联系。期待您的下一部作品~ 🎉`;
@@ -627,10 +680,20 @@ const submitReview = async () => {
         ElMessage.warning('退回修改时至少需要标记一项为不通过');
         return;
       }
-      form.reasonMappings = {};
+      const emptyReasons = failFields.filter(f => !form.reasonMappings[f] || form.reasonMappings[f].length === 0);
+      if (emptyReasons.length > 0) {
+        const labels = emptyReasons.map(f => checkResultMap[f]?.label || f).join('、');
+        ElMessage.warning(`请为不通过项选择原因：${labels}`);
+        return;
+      }
+      const finalReasonMappings = {};
+      const allSelectedReasons = [];
       failFields.forEach(f => {
-        form.reasonMappings[f] = form.selectedReasons || [];
+        finalReasonMappings[f] = [...form.reasonMappings[f]];
+        allSelectedReasons.push(...form.reasonMappings[f]);
       });
+      form.reasonMappings = finalReasonMappings;
+      form.selectedReasons = [...new Set(allSelectedReasons)];
     }
 
     const actionText = form.overallResult === 'PASS' ? '通过上架' : '退回修改';
@@ -658,9 +721,17 @@ onMounted(async () => {
     const [data, tpls] = await Promise.all([getIssueDetail(id), getReviewReasonTemplates()]);
     issue.value = data;
     reasonTemplates.value = tpls;
-    const pendingReasons = data.reviewRecords?.[0]?.selectedReasons || [];
+    const lastReview = data.reviewRecords?.[0];
+    const pendingReasons = lastReview?.selectedReasons || [];
     if (pendingReasons.length && !form.selectedReasons.length) {
       form.selectedReasons = [...pendingReasons];
+    }
+    if (lastReview?.reasonMappings) {
+      Object.keys(lastReview.reasonMappings).forEach(key => {
+        if (form.reasonMappings[key] !== undefined) {
+          form.reasonMappings[key] = [...lastReview.reasonMappings[key]];
+        }
+      });
     }
   } finally {
     loading.value = false;
@@ -870,4 +941,16 @@ onMounted(async () => {
 }
 .mb-8 { margin-bottom: 8px; }
 .mb-16 { margin-bottom: 16px; }
+.fail-reason-section {
+  padding-top: 12px;
+  border-top: 1px dashed #fca5a5;
+}
+.reason-empty-tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ef4444;
+  font-size: 12px;
+  margin-top: 4px;
+}
 </style>

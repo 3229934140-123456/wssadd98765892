@@ -39,8 +39,14 @@ export const getAppealList = (params) => request.get('/appeals', { params });
 
 export const getAppealDetail = (id) => request.get(`/appeals/${id}`);
 
-export const updateAppealStatus = (id, status) =>
-  request.put(`/appeals/${id}/status`, { status });
+export const updateAppealStatus = (id, status, note = '') =>
+  request.put(`/appeals/${id}/status`, { status, note });
+
+export const assignAppeal = (id, assigneeId) =>
+  request.put(`/appeals/${id}/assign`, { assigneeId });
+
+export const batchAssignAppeals = (appealIds, assigneeId) =>
+  request.post('/appeals/batch/assign', { appealIds, assigneeId });
 
 export const sendAppealMessage = (id, content, isInternal = false) =>
   request.post(`/appeals/${id}/messages`, { content, isInternal });

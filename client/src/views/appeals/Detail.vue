@@ -64,6 +64,20 @@
                 <el-icon :size="14"><Clock /></el-icon>
                 提交时间：{{ formatDateTime(appeal.createdAt) }}
               </span>
+              <span class="appeal-meta-item">
+                <el-icon :size="14"><UserFilled /></el-icon>
+                当前处理人：
+                <template v-if="appeal.assignee">
+                  <strong>{{ appeal.assignee.displayName }}</strong>
+                  <span style="color:#9ca3af">@{{ appeal.assignee.username }}</span>
+                </template>
+                <template v-else>
+                  <span style="color:#9ca3af">未分派</span>
+                </template>
+                <el-button link type="primary" size="small" @click="openAssignDialog" style="margin-left:8px">
+                  <el-icon><Edit /></el-icon> 分派
+                </el-button>
+              </span>
             </div>
           </div>
         </div>
@@ -104,15 +118,18 @@
             <div class="linked-review-header">
               <span class="reviewer-name">
                 <el-icon color="#7c6ef6"><User /></el-icon>
-                {{ linkedReview.reviewer?.displayName }}
+                {{ linkedReview?.reviewer?.displayName || '未知审核员' }}
               </span>
-              <span class="review-time">{{ formatDateTime(linkedReview.reviewedAt) }}</span>
-              <el-tag :type="reviewConclusionType(linkedReview.conclusion)" size="small" effect="dark">
-                {{ reviewConclusionLabel(linkedReview.conclusion) }}
+              <span class="review-time">{{ formatDateTime(linkedReview?.reviewedAt) }}</span>
+              <el-tag :type="reviewConclusionType(linkedReview?.conclusion)" size="small" effect="dark">
+                {{ reviewConclusionLabel(linkedReview?.conclusion) }}
               </el-tag>
             </div>
-            <div v-if="linkedReview.suggestionToAuthor" class="review-suggestion">
-              {{ linkedReview.suggestionToAuthor }}
+            <div v-if="linkedReview?.suggestionToAuthor" class="review-suggestion">
+              {{ linkedReview?.suggestionToAuthor }}
+            </div>
+            <div v-else class="review-suggestion" style="color:#9ca3af">
+              该审核未填写给作者的意见
             </div>
           </div>
           <div v-else class="empty-review">
@@ -271,44 +288,76 @@
       <div v-if="appeal" class="card">
         <div class="card-title">
           <el-icon color="#7c6ef6"><ChatDotRound /></el-icon>
-          沟通记录
+          处理时间线
           <el-tag size="small" type="primary" effect="light" style="margin-left:8px">
-            {{ messages.length }} 条消息
+            {{ timelineItems.length }} 条记录
           </el-tag>
         </div>
 
-        <div class="messages-container" ref="messagesContainer">
-          <div v-if="!messages.length" class="empty-state">
+        <div class="timeline-container" ref="messagesContainer">
+          <div v-if="!timelineItems.length" class="empty-state">
             <el-icon :size="40" style="color:#d1d5db"><ChatLineSquare /></el-icon>
-            <div style="margin-top:12px">暂无沟通记录</div>
+            <div style="margin-top:12px">暂无记录</div>
           </div>
 
-          <div class="system-message">
-            <el-icon color="#7c6ef6"><Bell /></el-icon>
-            <span>申诉于 {{ formatDateTime(appeal.createdAt) }} 提交，状态变为：待处理</span>
-          </div>
+          <el-timeline>
+            <el-timeline-item
+              v-for="item in timelineItems"
+              :key="item.id"
+              :timestamp="formatDateTime(item.timestamp)"
+              :color="getTimelineColor(item)"
+              placement="top"
+            >
+              <template #dot>
+                <el-icon :size="16">
+                  <component :is="getTimelineIcon(item)" />
+                </el-icon>
+              </template>
 
-          <div
-            v-for="(m, index) in messages"
-            :key="m.id"
-            :class="['message-bubble', { self: isSelf(m.senderId) }]"
-          >
-            <div class="message-avatar" :style="avatarStyle(m)">
-              {{ m.sender?.displayName?.[0] || 'U' }}
-            </div>
-            <div style="flex:1;max-width:70%">
-              <div class="flex-row" style="gap:8px;margin-bottom:4px">
-                <span style="font-weight:600;font-size:13px;color:#374151">{{ m.sender?.displayName }}</span>
-                <el-tag v-if="m.isInternal" size="small" type="warning" effect="plain">
-                  <el-icon><Lock /></el-icon> 内部备注
-                </el-tag>
-                <el-tag v-else-if="m.sender?.role === 'AUTHOR'" size="small" type="info" effect="plain">创作者</el-tag>
-                <el-tag v-else size="small" type="primary" effect="plain">审核员</el-tag>
+              <div v-if="item.type === 'SYSTEM'" class="timeline-system-card">
+                <div class="timeline-system-header">
+                  <el-icon color="#7c6ef6"><Bell /></el-icon>
+                  <span class="timeline-system-title">{{ item.data?.title || '系统消息' }}</span>
+                </div>
+                <div class="timeline-system-content">{{ item.data?.content }}</div>
+                <div v-if="item.data?.note" class="timeline-system-note">
+                  <el-icon><Edit /></el-icon> 备注：{{ item.data.note }}
+                </div>
+                <div v-if="item.data?.operator" class="timeline-system-operator">
+                  <el-icon><User /></el-icon> 操作人：{{ item.data.operator.displayName }}
+                </div>
               </div>
-              <div :class="['message-content', { internal: m.isInternal }]">{{ m.content }}</div>
-              <div class="message-meta">{{ formatDateTime(m.createdAt) }}</div>
-            </div>
-          </div>
+
+              <div v-else-if="item.type === 'INTERNAL_NOTE'" class="timeline-internal-card">
+                <div class="timeline-internal-header">
+                  <el-icon color="#f59e0b"><Lock /></el-icon>
+                  <span class="timeline-internal-title">内部备注</span>
+                  <el-tag size="small" type="warning" effect="plain">
+                    <el-icon><Lock /></el-icon> 仅内部可见
+                  </el-tag>
+                </div>
+                <div class="timeline-message-meta">
+                  <span style="font-weight:600;font-size:13px;color:#374151">{{ item.data?.sender?.displayName }}</span>
+                  <el-tag size="small" type="primary" effect="plain">审核员</el-tag>
+                </div>
+                <div class="timeline-internal-content">{{ item.data?.content }}</div>
+              </div>
+
+              <div v-else-if="item.type === 'REPLY'" :class="['timeline-reply-wrapper', { 'is-reviewer': isReviewer(item) }]">
+                <div class="message-avatar" :style="avatarStyle(item.data)">
+                  {{ item.data?.sender?.displayName?.[0] || 'U' }}
+                </div>
+                <div class="timeline-reply-content">
+                  <div class="flex-row" style="gap:8px;margin-bottom:4px">
+                    <span style="font-weight:600;font-size:13px;color:#374151">{{ item.data?.sender?.displayName }}</span>
+                    <el-tag v-if="item.data?.sender?.role === 'AUTHOR'" size="small" type="info" effect="plain">创作者</el-tag>
+                    <el-tag v-else size="small" type="primary" effect="plain">审核员</el-tag>
+                  </div>
+                  <div class="message-content">{{ item.data?.content }}</div>
+                </div>
+              </div>
+            </el-timeline-item>
+          </el-timeline>
         </div>
 
         <div class="reply-area">
@@ -339,25 +388,48 @@
         </div>
       </div>
     </div>
+
+    <el-dialog v-model="assigneeDialogVisible" title="分派申诉" width="500px">
+      <el-form label-position="top">
+        <el-form-item label="选择处理人">
+          <el-select v-model="selectedAssignee" placeholder="请选择处理人" style="width:100%">
+            <el-option
+              v-for="r in reviewers"
+              :key="r.id"
+              :label="`${r.displayName} (@${r.username})`"
+              :value="r.id"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="assigneeDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="assigning" @click="handleAssign" :disabled="!selectedAssignee">
+          确认分派
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   ArrowLeft, User, Clock, Promotion, ArrowDown, SwitchButton, CircleCheckFilled, CircleCloseFilled,
   Paperclip, Document, Link, Switch, Right, Rank, Warning, CircleCheck, Plus, ChatDotRound,
   ChatLineSquare, Lock, Star, RefreshRight, Bell, Edit, Download, Search, InfoFilled,
+  UserFilled, CheckCircle, CloseCircle,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/store/auth';
-import { getAppealDetail, updateAppealStatus, sendAppealMessage } from '@/api';
+import { getAppealDetail, updateAppealStatus, sendAppealMessage, assignAppeal, getReviewers } from '@/api';
 
 const route = useRoute();
 const auth = useAuthStore();
 const loading = ref(false);
 const sending = ref(false);
+const assigning = ref(false);
 const appeal = ref(null);
 const versionBefore = ref(null);
 const versionAfter = ref(null);
@@ -366,8 +438,73 @@ const linkedReview = ref(null);
 const replyText = ref('');
 const isInternal = ref(false);
 const messagesContainer = ref(null);
+const reviewers = ref([]);
+const assigneeDialogVisible = ref(false);
+const selectedAssignee = ref('');
 
 const messages = computed(() => appeal.value?.messages || []);
+
+const generateTimelineFromMessages = () => {
+  const items = [];
+  if (appeal.value) {
+    items.push({
+      id: 'submit-' + appeal.value.id,
+      type: 'SYSTEM',
+      timestamp: appeal.value.createdAt,
+      data: {
+        title: '申诉提交',
+        content: `申诉于 ${formatDateTime(appeal.value.createdAt)} 提交，状态变为：待处理`,
+        status: 'PENDING',
+      },
+    });
+  }
+  messages.value.forEach((m) => {
+    items.push({
+      id: m.id,
+      type: m.isInternal ? 'INTERNAL_NOTE' : 'REPLY',
+      timestamp: m.createdAt,
+      data: m,
+    });
+  });
+  return items.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+};
+
+const timelineItems = computed(() => {
+  if (appeal.value?.timeline && appeal.value.timeline.length > 0) {
+    return appeal.value.timeline;
+  }
+  return generateTimelineFromMessages();
+});
+
+const getTimelineIcon = (item) => {
+  switch (item.type) {
+    case 'SYSTEM':
+      return item.data?.status === 'APPROVED' ? CheckCircle : item.data?.status === 'REJECTED' ? CloseCircle : Bell;
+    case 'INTERNAL_NOTE':
+      return Lock;
+    case 'REPLY':
+      return ChatDotRound;
+    default:
+      return Clock;
+  }
+};
+
+const getTimelineColor = (item) => {
+  switch (item.type) {
+    case 'SYSTEM':
+      if (item.data?.status === 'APPROVED') return '#10b981';
+      if (item.data?.status === 'REJECTED') return '#ef4444';
+      return '#7c6ef6';
+    case 'INTERNAL_NOTE':
+      return '#f59e0b';
+    case 'REPLY':
+      return item.data?.sender?.role === 'AUTHOR' ? '#10b981' : '#3b82f6';
+    default:
+      return '#9ca3af';
+  }
+};
+
+const isReviewer = (item) => item.data?.sender?.role === 'ADMIN' || item.data?.sender?.role === 'REVIEWER';
 
 const appealStatusLabel = (s) => ({ PENDING: '待处理', UNDER_REVIEW: '处理中', APPROVED: '已通过', REJECTED: '已驳回', CLOSED: '已关闭' }[s] || s);
 const appealStatusType = (s) => ({ PENDING: 'warning', UNDER_REVIEW: 'primary', APPROVED: 'success', REJECTED: 'danger', CLOSED: 'info' }[s] || '');
@@ -377,10 +514,9 @@ const reviewConclusionLabel = (c) => ({ APPROVED: '通过', NEEDS_REVISION: '要
 const reviewConclusionType = (c) => ({ APPROVED: 'success', NEEDS_REVISION: 'warning', REJECTED: 'danger' }[c] || 'info');
 const formatDateTime = (t) => t ? new Date(t).toLocaleString('zh-CN') : '';
 
-const isSelf = (senderId) => senderId === auth.user?.id;
 const avatarStyle = (m) => {
   const colors = { ADMIN: '#ef4444', REVIEWER: '#7c6ef6', AUTHOR: '#10b981' };
-  return { background: colors[m.sender?.role] || '#6b7280' };
+  return { background: m?.sender?.role ? colors[m.sender.role] : '#6b7280' };
 };
 
 const objEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -450,14 +586,18 @@ const scrollToBottom = async () => {
 const loadDetail = async () => {
   loading.value = true;
   try {
-    const data = await getAppealDetail(route.params.id);
+    const [data, reviewerList] = await Promise.all([
+      getAppealDetail(route.params.id),
+      getReviewers(),
+    ]);
     appeal.value = data;
     versionBefore.value = data.versionBefore;
     versionAfter.value = data.versionAfter;
     versionInfo.value = data.versionInfo || { before: '', after: '', range: '' };
     linkedReview.value = data.linkedReview || null;
+    reviewers.value = reviewerList || [];
     if (data.status === 'PENDING') {
-      await updateAppealStatus(data.id, 'UNDER_REVIEW');
+      await updateAppealStatus(data.id, 'UNDER_REVIEW', '');
       appeal.value.status = 'UNDER_REVIEW';
     }
     await scrollToBottom();
@@ -466,16 +606,66 @@ const loadDetail = async () => {
   }
 };
 
-const handleStatusChange = async (cmd) => {
+const openAssignDialog = () => {
+  selectedAssignee.value = appeal.value?.assignee?.id || '';
+  assigneeDialogVisible.value = true;
+};
+
+const handleAssign = async () => {
+  if (!selectedAssignee.value) return;
+  assigning.value = true;
   try {
-    await ElMessageBox.confirm(
+    await assignAppeal(appeal.value.id, selectedAssignee.value);
+    const assignee = reviewers.value.find((r) => r.id === selectedAssignee.value);
+    appeal.value.assignee = assignee || null;
+    assigneeDialogVisible.value = false;
+    ElMessage.success('分派成功');
+    await loadDetail();
+  } finally {
+    assigning.value = false;
+  }
+};
+
+const showStatusNoteDialog = async (cmd) => {
+  try {
+    const { value: note } = await ElMessageBox.prompt(
       `确认将此申诉状态更改为「${appealStatusLabel(cmd)}」？`,
       '状态变更',
-      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+      {
+        confirmButtonText: '确认',
+        cancelButtonText: '取消',
+        type: cmd === 'APPROVED' ? 'success' : cmd === 'REJECTED' ? 'error' : 'warning',
+        inputPlaceholder: '请输入备注（可选）',
+        inputType: 'textarea',
+        inputValue: '',
+        inputValidator: (value) => true,
+      }
     );
-    await updateAppealStatus(appeal.value.id, cmd);
+    return note || '';
+  } catch (e) {
+    if (e !== 'cancel') console.error(e);
+    return null;
+  }
+};
+
+const handleStatusChange = async (cmd) => {
+  try {
+    let note = '';
+    if (cmd === 'APPROVED' || cmd === 'REJECTED') {
+      const result = await showStatusNoteDialog(cmd);
+      if (result === null) return;
+      note = result;
+    } else {
+      await ElMessageBox.confirm(
+        `确认将此申诉状态更改为「${appealStatusLabel(cmd)}」？`,
+        '状态变更',
+        { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+      );
+    }
+    await updateAppealStatus(appeal.value.id, cmd, note);
     appeal.value.status = cmd;
     ElMessage.success('状态已更新');
+    await loadDetail();
   } catch (e) { if (e !== 'cancel') console.error(e); }
 };
 
@@ -483,12 +673,12 @@ const sendMessage = async () => {
   if (!replyText.value.trim()) return;
   sending.value = true;
   try {
-    const msg = await sendAppealMessage(appeal.value.id, replyText.value.trim(), isInternal.value);
-    appeal.value.messages.push(msg);
+    const isInternalValue = isInternal.value;
+    await sendAppealMessage(appeal.value.id, replyText.value.trim(), isInternalValue);
     replyText.value = '';
     isInternal.value = false;
-    await scrollToBottom();
-    ElMessage.success(isInternal.value ? '内部备注已保存' : '消息已发送');
+    ElMessage.success(isInternalValue ? '内部备注已保存' : '消息已发送');
+    await loadDetail();
   } finally {
     sending.value = false;
   }
@@ -696,14 +886,157 @@ onMounted(loadDetail);
   justify-content: center;
 }
 
-.messages-container {
-  max-height: 420px;
+.timeline-container {
+  max-height: 500px;
   overflow-y: auto;
-  padding: 8px 4px;
+  padding: 8px 4px 8px 16px;
   margin-bottom: 20px;
   border: 1px solid #f0f0f0;
   border-radius: 10px;
   background: #fcfcfd;
+}
+.timeline-container :deep(.el-timeline-item__timestamp) {
+  font-size: 12px;
+  color: #9ca3af;
+}
+.timeline-container :deep(.el-timeline-item__dot) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+}
+.timeline-system-card {
+  padding: 14px 16px;
+  background: linear-gradient(135deg, #f0f0ff 0%, #e8e8ff 100%);
+  border-radius: 10px;
+  border: 1px solid #e0e0ff;
+  margin-bottom: 8px;
+}
+.timeline-system-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.timeline-system-title {
+  font-weight: 600;
+  color: #6b62d6;
+  font-size: 14px;
+}
+.timeline-system-content {
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.timeline-system-note {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #c7c7f5;
+  color: #6b7280;
+  font-size: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.timeline-system-operator {
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-internal-card {
+  padding: 14px 16px;
+  background: #fffbeb;
+  border: 2px solid #fbbf24;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.timeline-internal-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.timeline-internal-title {
+  font-weight: 600;
+  color: #d97706;
+  font-size: 14px;
+}
+.timeline-internal-content {
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 8px 12px;
+  background: rgba(251, 191, 36, 0.1);
+  border-radius: 6px;
+  margin-top: 8px;
+}
+.timeline-message-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.timeline-reply-wrapper {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  align-items: flex-start;
+}
+.timeline-reply-wrapper.is-reviewer {
+  flex-direction: row;
+}
+.timeline-reply-content {
+  flex: 1;
+  max-width: 70%;
+}
+.message-bubble {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  align-items: flex-start;
+}
+.message-bubble.self {
+  flex-direction: row-reverse;
+}
+.message-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.message-content {
+  padding: 10px 14px;
+  background: #f3f4f6;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #374151;
+  word-break: break-word;
+}
+.message-bubble.self .message-content {
+  background: #7c6ef6;
+  color: #fff;
+}
+.message-content.internal {
+  background: #fffbeb;
+  border: 1px solid #fbbf24;
+  color: #78350f;
+}
+.message-meta {
+  font-size: 11px;
+  color: #9ca3af;
+  margin-top: 4px;
 }
 .reply-area {
   padding-top: 16px;
@@ -733,5 +1066,90 @@ onMounted(loadDetail);
 .system-message span {
   flex: 1;
   text-align: center;
+}
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: #9ca3af;
+}
+.section-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 16px 0;
+}
+.mb-8 {
+  margin-bottom: 8px;
+}
+.flex-row {
+  display: flex;
+  align-items: center;
+}
+.flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.page-container {
+  padding: 20px;
+}
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1f2937;
+}
+.card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tag-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.diff-added {
+  background: #d1fae5;
+  color: #065f46;
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+.diff-removed {
+  background: #fee2e2;
+  color: #991b1b;
+  text-decoration: line-through;
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+.trial-page-gallery {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.trial-page-item {
+  width: 100px;
+  height: 133px;
+  border-radius: 6px;
+  overflow: hidden;
 }
 </style>

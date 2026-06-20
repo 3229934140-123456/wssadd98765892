@@ -307,6 +307,7 @@ async function main() {
     data: {
       issueId: issue5.id,
       appellantId: author1.id,
+      assigneeId: reviewer1.id,
       linkedReviewId: review1.id,
       status: 'UNDER_REVIEW',
       title: '关于内容警告项的补充说明',
@@ -317,22 +318,58 @@ async function main() {
     },
   });
 
+  const appeal2 = await prisma.appeal.create({
+    data: {
+      issueId: issue2.id,
+      appellantId: author2.id,
+      assigneeId: reviewer2.id,
+      linkedReviewId: review2.id,
+      status: 'PENDING',
+      title: '分级标注申诉与补充材料',
+      description: '您好，关于上次审核提出的分级问题，我们认为当前分级标注是合理的，附上详细的内容分析说明供参考。',
+      supplementaryFiles: toJSON(['https://example.com/files/issue2_analysis.pdf']),
+      versionBefore: 1,
+      versionAfter: 2,
+    },
+  });
+
   await prisma.appealMessage.createMany({
     data: [
       {
         appealId: appeal1.id, senderId: author1.id,
         content: '您好，我们根据上次的审核建议补充了具体的内容警告，并对部分描写做了调整。附件是调整说明和修改后的完整警告清单。',
         isInternal: false,
+        messageType: 'REPLY',
+      },
+      {
+        appealId: appeal1.id, senderId: reviewer1.id,
+        content: '状态变为：处理中',
+        isInternal: false,
+        messageType: 'SYSTEM',
       },
       {
         appealId: appeal1.id, senderId: reviewer1.id,
         content: '收到申诉，正在查看补充材料和修改说明。请稍候。',
         isInternal: false,
+        messageType: 'REPLY',
+      },
+      {
+        appealId: appeal1.id, senderId: reviewer1.id,
+        content: '申诉已分配给：审核员小林',
+        isInternal: false,
+        messageType: 'SYSTEM',
       },
       {
         appealId: appeal1.id, senderId: reviewer1.id,
         content: '内部备注：补充材料齐全，修改较为到位，建议审核通过。',
         isInternal: true,
+        messageType: 'INTERNAL_NOTE',
+      },
+      {
+        appealId: appeal2.id, senderId: author2.id,
+        content: '您好，附上详细的分级依据和内容分析，请重新审核。',
+        isInternal: false,
+        messageType: 'REPLY',
       },
     ],
   });

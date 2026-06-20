@@ -67,4 +67,13 @@ export const serializeAppeal = (a: any) => {
   };
 };
 
+export const serializeAppealMessage = (m: any) => {
+  if (!m) return m;
+  return {
+    ...m,
+    content: m.content || '',
+    messageType: m.messageType || 'REPLY',
+  };
+};
+
 export { parseArr, stringifyArr, parseObj, stringifyObj };
