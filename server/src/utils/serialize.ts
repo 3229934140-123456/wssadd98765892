@@ -9,9 +9,25 @@ const parseArr = (s: any): any[] => {
   }
 };
 
+const parseObj = (s: any): Record<string, any> => {
+  if (s && typeof s === 'object') return s;
+  if (!s) return {};
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+};
+
 const stringifyArr = (a: any): string => {
   if (typeof a === 'string') return a;
   return JSON.stringify(Array.isArray(a) ? a : []);
+};
+
+const stringifyObj = (o: any): string => {
+  if (typeof o === 'string') return o;
+  return JSON.stringify(o && typeof o === 'object' ? o : {});
 };
 
 export const serializeIssue = (issue: any) => {
@@ -39,6 +55,7 @@ export const serializeReviewRecord = (r: any) => {
   return {
     ...r,
     selectedReasons: parseArr(r.selectedReasons),
+    reasonMappings: parseObj(r.reasonMappings),
   };
 };
 
@@ -50,4 +67,4 @@ export const serializeAppeal = (a: any) => {
   };
 };
 
-export { parseArr, stringifyArr };
+export { parseArr, stringifyArr, parseObj, stringifyObj };

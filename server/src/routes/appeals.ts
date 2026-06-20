@@ -78,6 +78,26 @@ router.get('/:id', authenticate, requireRoles('ADMIN' as any, 'REVIEWER' as any)
     appeal.issue.versions = (raw.issue.versions || []).map(serializeVersion);
     appeal.messages = raw.messages;
 
+    // 查找关联的审核记录
+    let linkedReview: any = null;
+    if (appeal.linkedReviewId) {
+      const review = await prisma.reviewRecord.findUnique({
+        where: { id: appeal.linkedReviewId },
+        include: { reviewer: { select: { id: true, displayName: true } } },
+      });
+      if (review) linkedReview = serializeReviewRecord(review);
+    }
+    // 如果没有指定关联记录，尝试找版本前最近的审核记录
+    if (!linkedReview && appeal.versionBefore) {
+      const reviews = await prisma.reviewRecord.findMany({
+        where: { issueId: appeal.issueId },
+        include: { reviewer: { select: { id: true, displayName: true } } },
+        orderBy: { reviewedAt: 'desc' },
+        take: 5,
+      });
+      if (reviews.length > 0) linkedReview = serializeReviewRecord(reviews[0]);
+    }
+
     let versionBefore: any = null;
     let versionAfter: any = null;
 
@@ -103,7 +123,17 @@ router.get('/:id', authenticate, requireRoles('ADMIN' as any, 'REVIEWER' as any)
       };
     }
 
-    res.json({ ...appeal, versionBefore, versionAfter });
+    res.json({
+      ...appeal,
+      versionBefore,
+      versionAfter,
+      linkedReview,
+      versionInfo: {
+        before: versionBefore ? `v${versionBefore.version}` : '未知版本',
+        after: versionAfter ? `v${versionAfter.version}` : '未知版本',
+        range: versionBefore && versionAfter ? `v${versionBefore.version} → v${versionAfter.version}` : '版本对比',
+      },
+    });
   } catch (error: any) {
     res.status(500).json({ error: '获取申诉详情失败: ' + error.message });
   }

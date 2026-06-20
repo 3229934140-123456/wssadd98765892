@@ -3,16 +3,27 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 const toJSON = (arr: any[]) => JSON.stringify(arr || []);
+const toJSONObj = (o: any) => JSON.stringify(o || {});
 
 async function main() {
+  console.log('开始清理现有数据...');
+  await prisma.appealMessage.deleteMany({});
+  await prisma.appeal.deleteMany({});
+  await prisma.readerReport.deleteMany({});
+  await prisma.reviewRecord.deleteMany({});
+  await prisma.issueVersion.deleteMany({});
+  await prisma.issue.deleteMany({});
+  await prisma.announcement.deleteMany({});
+  await prisma.reviewReasonTemplate.deleteMany({});
+  await prisma.user.deleteMany({});
+  console.log('现有数据清理完成');
+
   console.log('开始初始化数据库...');
 
   const hashPassword = (pw: string) => bcrypt.hashSync(pw, 10);
 
-  const admin = await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: {},
-    create: {
+  const admin = await prisma.user.create({
+    data: {
       username: 'admin',
       passwordHash: hashPassword('admin123'),
       displayName: '平台管理员',
@@ -20,10 +31,8 @@ async function main() {
     },
   });
 
-  const reviewer1 = await prisma.user.upsert({
-    where: { username: 'reviewer01' },
-    update: {},
-    create: {
+  const reviewer1 = await prisma.user.create({
+    data: {
       username: 'reviewer01',
       passwordHash: hashPassword('reviewer123'),
       displayName: '审核员小林',
@@ -31,34 +40,28 @@ async function main() {
     },
   });
 
-  const reviewer2 = await prisma.user.upsert({
-    where: { username: 'reviewer02' },
-    update: {},
-    create: {
+  const reviewer2 = await prisma.user.create({
+    data: {
       username: 'reviewer02',
-      passwordHash: hashPassword('reviewer123'),
+      passwordHash: hashPassword('reviewer456'),
       displayName: '审核员老王',
       role: 'REVIEWER',
     },
   });
 
-  const author1 = await prisma.user.upsert({
-    where: { username: 'author_creative' },
-    update: {},
-    create: {
+  const author1 = await prisma.user.create({
+    data: {
       username: 'author_creative',
-      passwordHash: hashPassword('author123'),
+      passwordHash: hashPassword('creative123'),
       displayName: '星野创作社',
       role: 'AUTHOR',
     },
   });
 
-  const author2 = await prisma.user.upsert({
-    where: { username: 'author_moon' },
-    update: {},
-    create: {
+  const author2 = await prisma.user.create({
+    data: {
       username: 'author_moon',
-      passwordHash: hashPassword('author123'),
+      passwordHash: hashPassword('moon123'),
       displayName: '月光本铺',
       role: 'AUTHOR',
     },
@@ -89,12 +92,10 @@ async function main() {
     { category: '其他', reason: '其他问题（请在修改建议中说明）' },
   ];
 
+  const tplList = [];
   for (const tpl of reasonTemplates) {
-    await prisma.reviewReasonTemplate.upsert({
-      where: { id: reasonTemplates.indexOf(tpl) + 1 },
-      update: tpl,
-      create: tpl,
-    });
+    const created = await prisma.reviewReasonTemplate.create({ data: tpl });
+    tplList.push(created);
   }
   console.log('预设审核原因创建完成');
 
@@ -132,7 +133,9 @@ async function main() {
       fileUrl: 'https://example.com/files/issue1_v1.pdf',
       status: 'PENDING',
       reviewType: 'NEW_SUBMISSION',
+      priority: 'URGENT',
       authorId: author1.id,
+      assigneeId: reviewer1.id,
       version: 1,
     },
   });
@@ -150,7 +153,9 @@ async function main() {
       fileUrl: 'https://example.com/files/issue2_v1.pdf',
       status: 'PENDING',
       reviewType: 'RESUBMISSION',
+      priority: 'HIGH',
       authorId: author2.id,
+      assigneeId: reviewer2.id,
       version: 2,
     },
   });
@@ -168,7 +173,9 @@ async function main() {
       fileUrl: 'https://example.com/files/issue3_v1.pdf',
       status: 'REPORTED',
       reviewType: 'REPORT',
+      priority: 'HIGH',
       authorId: author1.id,
+      assigneeId: reviewer1.id,
       reportReason: '多名读者反映试读页含重大剧情剧透，但未标注剧透警告',
       reportCount: 8,
       version: 1,
@@ -188,6 +195,7 @@ async function main() {
       fileUrl: 'https://example.com/files/issue4_v1.pdf',
       status: 'APPROVED',
       reviewType: 'NEW_SUBMISSION',
+      priority: 'NORMAL',
       authorId: author2.id,
       version: 1,
     },
@@ -206,6 +214,7 @@ async function main() {
       fileUrl: 'https://example.com/files/issue5_v1.pdf',
       status: 'NEEDS_REVISION',
       reviewType: 'NEW_SUBMISSION',
+      priority: 'NORMAL',
       authorId: author1.id,
       version: 1,
     },
@@ -239,7 +248,7 @@ async function main() {
     ],
   });
 
-  await prisma.reviewRecord.create({
+  const review1 = await prisma.reviewRecord.create({
     data: {
       issueId: issue5.id,
       reviewerId: reviewer1.id,
@@ -252,12 +261,16 @@ async function main() {
       tagsCheck: 'PASS',
       warningsCheck: 'FAIL',
       selectedReasons: toJSON(['分级提示不足', '敏感内容未添加内容警告标签']),
+      reasonMappings: toJSONObj({
+        ageRatingCheck: ['分级提示不足'],
+        warningsCheck: ['敏感内容未添加内容警告标签'],
+      }),
       reviewNote: '整体质量不错，但分级和内容警告需要强化。当前标记为ADULT但警告内容不够具体，建议增加更多说明。',
       suggestionToAuthor: '您好，感谢投稿！本作分级为ADULT，但内容警告仅写了"暗黑描写"和"心理描写"，建议根据实际内容补充更具体的警告项，例如"血腥描写"、"角色死亡描写"等，以便读者做出选择。修改后可重新提交审核。',
     },
   });
 
-  await prisma.reviewRecord.create({
+  const review2 = await prisma.reviewRecord.create({
     data: {
       issueId: issue2.id,
       reviewerId: reviewer2.id,
@@ -268,8 +281,14 @@ async function main() {
       statementCheck: 'FAIL',
       ageRatingCheck: 'FAIL',
       tagsCheck: 'FAIL',
-      warningsCheck: 'PENDING',
+      warningsCheck: 'PASS',
       selectedReasons: toJSON(['缺少必要的作者声明（版权/同人免责等）', '原作标签缺失或错误', '年龄分级与内容不符，需调整分级', '简介内容与刊物实际内容不符']),
+      reasonMappings: toJSONObj({
+        synopsisCheck: ['简介内容与刊物实际内容不符'],
+        statementCheck: ['缺少必要的作者声明（版权/同人免责等）'],
+        ageRatingCheck: ['年龄分级与内容不符，需调整分级'],
+        tagsCheck: ['原作标签缺失或错误'],
+      }),
       reviewNote: '多方面需要调整，已逐项标记。',
       suggestionToAuthor: '本版本有多处需修改：1) 原作标签过于简略，请补充完整；2) 根据内页内容建议调整分级为MATURE；3) 请补充完整的版权声明；4) 简介可稍微详细一些。修改后重新提交即可。',
     },
@@ -288,6 +307,7 @@ async function main() {
     data: {
       issueId: issue5.id,
       appellantId: author1.id,
+      linkedReviewId: review1.id,
       status: 'UNDER_REVIEW',
       title: '关于内容警告项的补充说明',
       description: '审核员您好！关于上次审核提出的内容警告问题，我们已在新版中补充了警告项，并调整了部分描写。希望能重新审核，谢谢！',

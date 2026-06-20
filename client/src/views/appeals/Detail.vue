@@ -35,53 +35,89 @@
     </div>
 
     <div v-loading="loading">
-      <div v-if="appeal" class="card appeal-header">
-        <div class="flex-between" style="align-items:flex-start">
-          <div style="flex:1">
-            <h3 class="appeal-title">{{ appeal.title }}</h3>
-            <div class="flex-row mt-8" style="gap:18px">
-              <div style="font-size:13px;color:#6b7280">
+      <div v-if="appeal" class="card appeal-info-card">
+        <div class="card-title">
+          <el-icon color="#7c6ef6"><Document /></el-icon>
+          申诉信息
+        </div>
+
+        <div class="appeal-info-row">
+          <div class="appeal-info-main">
+            <div class="appeal-title-row">
+              <span class="appeal-info-label">标题：</span>
+              <span class="appeal-info-title">{{ appeal.title }}</span>
+              <el-tag :type="appealStatusType(appeal.status)" size="small" effect="dark" class="status-tag">
+                {{ appealStatusLabel(appeal.status) }}
+              </el-tag>
+            </div>
+            <div class="appeal-meta-row">
+              <span class="appeal-meta-item">
+                <el-icon :size="14"><Switch /></el-icon>
+                版本：<strong>{{ versionInfo.range }}</strong>
+              </span>
+              <span class="appeal-meta-item">
                 <el-icon :size="14"><User /></el-icon>
-                申诉人：<strong style="color:#374151">{{ appeal.appellant?.displayName }}</strong>
+                申诉人：<strong>{{ appeal.appellant?.displayName }}</strong>
                 <span style="color:#9ca3af">@{{ appeal.appellant?.username }}</span>
-              </div>
-              <div style="font-size:13px;color:#6b7280">
+              </span>
+              <span class="appeal-meta-item">
                 <el-icon :size="14"><Clock /></el-icon>
                 提交时间：{{ formatDateTime(appeal.createdAt) }}
-              </div>
-              <div style="font-size:13px;color:#6b7280">
-                <el-tag :type="appealStatusType(appeal.status)" size="small" effect="dark">
-                  {{ appealStatusLabel(appeal.status) }}
-                </el-tag>
-              </div>
+              </span>
             </div>
           </div>
         </div>
 
         <div class="section-divider"></div>
 
-        <div class="info-label mb-8">申诉说明</div>
-        <div class="appeal-description">{{ appeal.description }}</div>
+        <div class="info-section">
+          <div class="info-label mb-8">
+            <el-icon><Edit /></el-icon> 作者补充说明
+          </div>
+          <div class="appeal-description">{{ appeal.description }}</div>
+        </div>
 
-        <div v-if="appeal.supplementaryFiles && appeal.supplementaryFiles.length" class="mt-16">
+        <div v-if="appeal.supplementaryFiles && appeal.supplementaryFiles.length" class="info-section">
           <div class="info-label mb-8">
             <el-icon><Paperclip /></el-icon> 补充材料（{{ appeal.supplementaryFiles.length }} 份）
           </div>
           <div class="tag-group">
-            <el-tag
+            <el-button
               v-for="(f, i) in appeal.supplementaryFiles"
               :key="i"
-              size="large"
+              size="default"
               type="primary"
-              effect="plain"
-              class="file-tag"
               @click="window.open(f)"
-              style="cursor:pointer"
+              class="file-download-btn"
             >
-              <el-icon style="margin-right:4px"><Document /></el-icon>
+              <el-icon style="margin-right:4px"><Download /></el-icon>
               补充材料 {{ i + 1 }}
-              <el-icon style="margin-left:4px"><Link /></el-icon>
-            </el-tag>
+            </el-button>
+          </div>
+        </div>
+
+        <div class="info-section">
+          <div class="info-label mb-8">
+            <el-icon color="#7c6ef6"><Search /></el-icon> 关联的审核意见
+          </div>
+          <div v-if="linkedReview" class="linked-review-card">
+            <div class="linked-review-header">
+              <span class="reviewer-name">
+                <el-icon color="#7c6ef6"><User /></el-icon>
+                {{ linkedReview.reviewer?.displayName }}
+              </span>
+              <span class="review-time">{{ formatDateTime(linkedReview.reviewedAt) }}</span>
+              <el-tag :type="reviewConclusionType(linkedReview.conclusion)" size="small" effect="dark">
+                {{ reviewConclusionLabel(linkedReview.conclusion) }}
+              </el-tag>
+            </div>
+            <div v-if="linkedReview.suggestionToAuthor" class="review-suggestion">
+              {{ linkedReview.suggestionToAuthor }}
+            </div>
+          </div>
+          <div v-else class="empty-review">
+            <el-icon :size="16" style="color:#9ca3af"><InfoFilled /></el-icon>
+            <span style="color:#9ca3af">暂无关联审核记录</span>
           </div>
         </div>
       </div>
@@ -93,6 +129,20 @@
           <el-tag size="small" type="info" style="margin-left:8px">
             v{{ appeal.versionBefore }} <el-icon style="vertical-align:-2px"><Right /></el-icon> {{ versionAfter?.version ? 'v'+versionAfter.version : '当前' }}
           </el-tag>
+        </div>
+
+        <div class="version-compare-header">
+          <div class="version-badge old">
+            <el-icon><Clock /></el-icon>
+            修改前 · {{ versionInfo.before }}
+          </div>
+          <div class="vs-icon">
+            <el-icon :size="28" color="#7c6ef6"><RefreshRight /></el-icon>
+          </div>
+          <div class="version-badge new">
+            <el-icon><Star /></el-icon>
+            修改后 · {{ versionInfo.after }}
+          </div>
         </div>
 
         <div class="version-info">
@@ -127,6 +177,9 @@
                   <component :is="field.changed ? Warning : CircleCheck" />
                 </el-icon>
                 <strong>{{ field.label }}</strong>
+                <el-tag v-if="field.type === 'gallery' && field.changed" size="small" type="info" effect="light">
+                  共{{ (field.before||[]).length }}张 → 共{{ (field.after||[]).length }}张
+                </el-tag>
                 <el-tag v-if="field.changed" size="small" type="warning" effect="light">
                   已修改
                 </el-tag>
@@ -183,14 +236,18 @@
               </div>
             </div>
             <div v-else-if="field.type === 'rating'" class="diff-rating-row">
-              <div class="diff-col old">
+              <div class="rating-card old">
                 <div class="diff-col-label">修改前</div>
-                <el-tag size="large" :type="ageTag(field.before).type" effect="dark">{{ ageTag(field.before).label }}</el-tag>
+                <div class="rating-display">
+                  <el-tag size="large" :type="ageTag(field.before).type" effect="dark" style="font-size:16px;padding:8px 20px">{{ ageTag(field.before).label }}</el-tag>
+                </div>
               </div>
-              <div class="vs-icon-sm"><el-icon color="#7c6ef6"><Right /></el-icon></div>
-              <div class="diff-col new">
+              <div class="vs-icon-sm"><el-icon color="#7c6ef6" :size="24"><Right /></el-icon></div>
+              <div class="rating-card new">
                 <div class="diff-col-label">修改后</div>
-                <el-tag size="large" :type="ageTag(field.after).type" effect="dark">{{ ageTag(field.after).label }}</el-tag>
+                <div class="rating-display">
+                  <el-tag size="large" :type="ageTag(field.after).type" effect="dark" style="font-size:16px;padding:8px 20px">{{ ageTag(field.after).label }}</el-tag>
+                </div>
               </div>
             </div>
             <div v-else-if="field.type === 'gallery'" class="diff-gallery-row">
@@ -226,8 +283,13 @@
             <div style="margin-top:12px">暂无沟通记录</div>
           </div>
 
+          <div class="system-message">
+            <el-icon color="#7c6ef6"><Bell /></el-icon>
+            <span>申诉于 {{ formatDateTime(appeal.createdAt) }} 提交，状态变为：待处理</span>
+          </div>
+
           <div
-            v-for="m in messages"
+            v-for="(m, index) in messages"
             :key="m.id"
             :class="['message-bubble', { self: isSelf(m.senderId) }]"
           >
@@ -287,7 +349,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   ArrowLeft, User, Clock, Promotion, ArrowDown, SwitchButton, CircleCheckFilled, CircleCloseFilled,
   Paperclip, Document, Link, Switch, Right, Rank, Warning, CircleCheck, Plus, ChatDotRound,
-  ChatLineSquare, Lock,
+  ChatLineSquare, Lock, Star, RefreshRight, Bell, Edit, Download, Search, InfoFilled,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/store/auth';
 import { getAppealDetail, updateAppealStatus, sendAppealMessage } from '@/api';
@@ -299,6 +361,8 @@ const sending = ref(false);
 const appeal = ref(null);
 const versionBefore = ref(null);
 const versionAfter = ref(null);
+const versionInfo = ref({ before: '', after: '', range: '' });
+const linkedReview = ref(null);
 const replyText = ref('');
 const isInternal = ref(false);
 const messagesContainer = ref(null);
@@ -309,6 +373,8 @@ const appealStatusLabel = (s) => ({ PENDING: '待处理', UNDER_REVIEW: '处理�
 const appealStatusType = (s) => ({ PENDING: 'warning', UNDER_REVIEW: 'primary', APPROVED: 'success', REJECTED: 'danger', CLOSED: 'info' }[s] || '');
 const appealStatusBtnType = (s) => appealStatusType(s);
 const ageTag = (a) => ({ GENERAL: { type: 'success', label: 'G · 全年龄' }, TEENS: { type: 'primary', label: 'T · 青少年' }, MATURE: { type: 'warning', label: 'M · 成熟' }, ADULT: { type: 'danger', label: 'A · 成人' } }[a] || { type: 'info', label: a });
+const reviewConclusionLabel = (c) => ({ APPROVED: '通过', NEEDS_REVISION: '要求修改', REJECTED: '拒绝' }[c] || c);
+const reviewConclusionType = (c) => ({ APPROVED: 'success', NEEDS_REVISION: 'warning', REJECTED: 'danger' }[c] || 'info');
 const formatDateTime = (t) => t ? new Date(t).toLocaleString('zh-CN') : '';
 
 const isSelf = (senderId) => senderId === auth.user?.id;
@@ -388,6 +454,8 @@ const loadDetail = async () => {
     appeal.value = data;
     versionBefore.value = data.versionBefore;
     versionAfter.value = data.versionAfter;
+    versionInfo.value = data.versionInfo || { before: '', after: '', range: '' };
+    linkedReview.value = data.linkedReview || null;
     if (data.status === 'PENDING') {
       await updateAppealStatus(data.id, 'UNDER_REVIEW');
       appeal.value.status = 'UNDER_REVIEW';
@@ -430,8 +498,73 @@ onMounted(loadDetail);
 </script>
 
 <style scoped>
-.appeal-header { background: linear-gradient(135deg, #ffffff 0%, #fafbff 100%); }
-.appeal-title { margin: 0; font-size: 20px; font-weight: 700; color: #1f2937; }
+.appeal-info-card { background: linear-gradient(135deg, #ffffff 0%, #fafbff 100%); }
+.appeal-info-row { margin-bottom: 8px; }
+.appeal-info-main { width: 100%; }
+.appeal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.appeal-info-label { font-size: 14px; color: #6b7280; font-weight: 500; }
+.appeal-info-title { font-size: 18px; font-weight: 700; color: #1f2937; flex: 1; }
+.status-tag { margin-left: auto; }
+.appeal-meta-row {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.appeal-meta-item {
+  font-size: 13px;
+  color: #6b7280;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.appeal-meta-item strong { color: #374151; font-weight: 600; }
+.info-section { margin-top: 16px; }
+.file-download-btn { margin-right: 8px; }
+.linked-review-card {
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #7c6ef6;
+  border-radius: 0 8px 8px 0;
+}
+.linked-review-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.reviewer-name {
+  font-weight: 600;
+  color: #374151;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.review-time {
+  font-size: 12px;
+  color: #9ca3af;
+  flex: 1;
+}
+.review-suggestion {
+  line-height: 1.8;
+  color: #374151;
+  font-size: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed #e5e7eb;
+}
+.empty-review {
+  padding: 12px 16px;
+  background: #f9fafb;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .appeal-description {
   padding: 14px 16px;
   background: #fff;
@@ -442,7 +575,45 @@ onMounted(loadDetail);
   color: #374151;
   font-size: 14px;
 }
-.file-tag { padding: 6px 12px; }
+
+.version-compare-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: linear-gradient(135deg, #f8f9ff 0%, #f0f0ff 100%);
+  border-radius: 12px;
+}
+.version-badge {
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.version-badge.old {
+  background: #fef3c7;
+  color: #92400e;
+}
+.version-badge.new {
+  background: #d1fae5;
+  color: #065f46;
+}
+.version-compare-header .vs-icon {
+  width: 48px;
+  height: 48px;
+  background: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(124, 110, 246, 0.2);
+  padding: 0;
+}
 
 .version-info {
   display: flex;
@@ -499,6 +670,31 @@ onMounted(loadDetail);
 .diff-image { width: 140px; height: 188px; border-radius: 8px; overflow: hidden; }
 .diff-img-col { display: flex; flex-direction: column; flex: 1; max-width: 200px; }
 .diff-page { aspect-ratio: 3/4; border-radius: 6px; overflow: hidden; }
+.rating-card {
+  flex: 1;
+  padding: 20px;
+  border-radius: 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100px;
+}
+.rating-card.old {
+  background: #fef2f2;
+  border: 2px solid #fecaca;
+}
+.rating-card.new {
+  background: #ecfdf5;
+  border: 2px solid #a7f3d0;
+}
+.rating-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .messages-container {
   max-height: 420px;
@@ -520,5 +716,22 @@ onMounted(loadDetail);
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.system-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  margin: 8px 0 16px;
+  background: linear-gradient(135deg, #f0f0ff 0%, #e8e8ff 100%);
+  border-radius: 8px;
+  font-size: 13px;
+  color: #6b62d6;
+  font-weight: 500;
+}
+.system-message span {
+  flex: 1;
+  text-align: center;
 }
 </style>

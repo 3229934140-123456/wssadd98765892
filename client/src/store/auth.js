@@ -10,6 +10,8 @@ export const useAuthStore = defineStore('auth', {
     isLoggedIn: (state) => !!state.token && !!state.user,
     isReviewer: (state) => state.user?.role === 'REVIEWER' || state.user?.role === 'ADMIN',
     isAdmin: (state) => state.user?.role === 'ADMIN',
+    isAuthor: (state) => state.user?.role === 'AUTHOR',
+    userRole: (state) => state.user?.role || '',
   },
   actions: {
     async login(username, password) {

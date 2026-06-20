@@ -8,6 +8,7 @@ import appealRoutes from './routes/appeals';
 import announcementRoutes from './routes/announcements';
 import templateRoutes from './routes/templates';
 import reportRoutes from './routes/reports';
+import userRoutes from './routes/users';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -29,6 +30,7 @@ app.use('/api/appeals', appealRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/users', userRoutes);
 
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error('API Error:', err);

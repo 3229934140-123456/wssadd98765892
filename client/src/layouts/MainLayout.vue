@@ -20,30 +20,47 @@
         router
         class="side-menu"
       >
-        <el-menu-item index="/dashboard">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>工作台</span>
-        </el-menu-item>
-
-        <el-menu-item-group title="审核管理">
-          <el-menu-item index="/reviews">
-            <el-icon><Reading /></el-icon>
-            <span>待审列表</span>
-            <el-badge v-if="pendingBadge > 0" :value="pendingBadge" class="menu-badge" />
+        <template v-if="auth.isReviewer || auth.isAdmin">
+          <el-menu-item index="/dashboard">
+            <el-icon><DataAnalysis /></el-icon>
+            <span>工作台</span>
           </el-menu-item>
-          <el-menu-item index="/appeals">
-            <el-icon><ChatDotRound /></el-icon>
-            <span>申诉处理</span>
-            <el-badge v-if="appealBadge > 0" :value="appealBadge" class="menu-badge" type="warning" />
-          </el-menu-item>
-        </el-menu-item-group>
 
-        <el-menu-item-group title="运营管理">
+          <el-menu-item-group title="审核管理">
+            <el-menu-item index="/reviews">
+              <el-icon><Reading /></el-icon>
+              <span>待审列表</span>
+              <el-badge v-if="pendingBadge > 0" :value="pendingBadge" class="menu-badge" />
+            </el-menu-item>
+            <el-menu-item index="/appeals">
+              <el-icon><ChatDotRound /></el-icon>
+              <span>申诉处理</span>
+              <el-badge v-if="appealBadge > 0" :value="appealBadge" class="menu-badge" type="warning" />
+            </el-menu-item>
+          </el-menu-item-group>
+
+          <el-menu-item-group title="运营管理">
+            <el-menu-item index="/announcements">
+              <el-icon><Bell /></el-icon>
+              <span>{{ auth.isAdmin ? '规则公告管理' : '规则公告' }}</span>
+            </el-menu-item>
+          </el-menu-item-group>
+        </template>
+
+        <template v-else-if="auth.isAuthor">
+          <el-menu-item index="/author-home">
+            <el-icon><House /></el-icon>
+            <span>创作者中心</span>
+          </el-menu-item>
+          <el-menu-item index="/my-works">
+            <el-icon><Collection /></el-icon>
+            <span>我的作品</span>
+          </el-menu-item>
           <el-menu-item index="/announcements">
             <el-icon><Bell /></el-icon>
-            <span>规则公告</span>
+            <span>平台规则</span>
           </el-menu-item>
-        </el-menu-item-group>
+        </template>
       </el-menu>
     </el-aside>
 
@@ -101,7 +118,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   DocumentChecked, DataAnalysis, Reading, ChatDotRound, Bell,
-  Location, User, SwitchButton, ArrowDown,
+  Location, User, SwitchButton, ArrowDown, House, Collection,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/store/auth';
 import { getIssueList } from '@/api';
@@ -117,9 +134,11 @@ const activeMenu = computed(() => route.path);
 
 const pageTitleMap = {
   '/dashboard': '工作台',
+  '/author-home': '创作者中心',
+  '/my-works': '我的作品',
   '/reviews': '待审列表',
   '/appeals': '申诉处理',
-  '/announcements': '规则公告管理',
+  '/announcements': '规则公告',
 };
 
 const currentPageTitle = computed(() => {

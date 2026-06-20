@@ -21,6 +21,31 @@
       </el-col>
     </el-row>
 
+    <div class="batch-toolbar">
+      <div class="toolbar-left">
+        <el-checkbox v-model="selectAllAcrossPages" :indeterminate="selectedItems.length > 0 && !isAllSelected">
+          跨页全选（共 {{ total }} 条）
+        </el-checkbox>
+        <span v-if="selectedItems.length > 0" class="selected-info">
+          已选择 <b style="color:#7c6ef6">{{ selectedItems.length }}</b> 项
+        </span>
+      </div>
+      <div class="toolbar-right">
+        <el-button :disabled="selectedItems.length === 0" @click="openBatchAssignDialog">
+          <el-icon><UserFilled /></el-icon>
+          批量分派
+        </el-button>
+        <el-button :disabled="selectedItems.length === 0" @click="openBatchPriorityDialog">
+          <el-icon><Flag /></el-icon>
+          设置优先级
+        </el-button>
+        <el-button type="primary" :disabled="selectedItems.length === 0" @click="handleBatchAssignToMe">
+          <el-icon><UserAdd /></el-icon>
+          分配给我
+        </el-button>
+      </div>
+    </div>
+
     <div class="filter-bar">
       <el-radio-group v-model="filter.status" @change="loadList()">
         <el-radio-button value="ALL">全部</el-radio-button>
@@ -42,6 +67,18 @@
       </el-radio-group>
 
       <div style="margin-left:auto;display:flex;gap:10px">
+        <el-select v-model="filter.priority" placeholder="优先级" style="width:120px" @change="loadList" clearable>
+          <el-option label="全部优先级" value="ALL" />
+          <el-option label="紧急" value="URGENT" />
+          <el-option label="高" value="HIGH" />
+          <el-option label="普通" value="NORMAL" />
+          <el-option label="低" value="LOW" />
+        </el-select>
+        <el-select v-model="filter.assigneeId" placeholder="负责人" style="width:140px" @change="loadList" clearable>
+          <el-option label="全部负责人" value="ALL" />
+          <el-option label="未分配" value="UNASSIGNED" />
+          <el-option v-for="r in reviewers" :key="r.id" :label="r.displayName" :value="r.id" />
+        </el-select>
         <el-input
           v-model="filter.search"
           placeholder="搜索刊物名称/作者"
@@ -56,7 +93,8 @@
     </div>
 
     <div class="card" style="padding:0;overflow:hidden">
-      <el-table :data="list" stripe style="width: 100%" v-loading="loading" :header-cell-style="{ background:'#fafafa' }">
+      <el-table :data="list" stripe style="width: 100%" v-loading="loading" :header-cell-style="{ background:'#fafafa' }" @selection-change="(val) => selectedItems = val">
+        <el-table-column type="selection" width="50" align="center" />
         <el-table-column label="刊物" min-width="300">
           <template #default="{ row }">
             <div class="flex-row" style="gap:14px">
@@ -125,17 +163,47 @@
           </template>
         </el-table-column>
 
+        <el-table-column label="优先级" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="priorityTag(row.priority).type" effect="dark" size="small">
+              {{ priorityTag(row.priority).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="负责人" width="120" align="center">
+          <template #default="{ row }">
+            <div v-if="row.assignee" class="assignee-info">
+              <el-avatar :size="20" :style="{background: '#7c6ef6'}">{{ row.assignee.displayName?.[0] }}</el-avatar>
+              <span>{{ row.assignee.displayName }}</span>
+            </div>
+            <span v-else style="color:#9ca3af;font-size:12px">未分配</span>
+          </template>
+        </el-table-column>
+
         <el-table-column label="最近更新" width="170" align="center">
           <template #default="{ row }">
             <div style="font-size:12px">{{ formatDateTime(row.updatedAt) }}</div>
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="110" align="center" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button type="primary" size="small" @click="$router.push('/reviews/' + row.id)">
-              <el-icon style="margin-right:2px"><Edit /></el-icon>审核
+            <el-button type="primary" size="small" link @click="goDetail(row.id)">
+              审核
             </el-button>
+            <el-dropdown trigger="click" @command="(cmd) => handleRowAction(cmd, row)">
+              <el-button size="small" link>更多 <el-icon><ArrowDown /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="assign:me">分配给我</el-dropdown-item>
+                  <el-dropdown-item divided>设置优先级</el-dropdown-item>
+                  <el-dropdown-item command="priority:LOW"> - 低</el-dropdown-item>
+                  <el-dropdown-item command="priority:NORMAL"> - 普通</el-dropdown-item>
+                  <el-dropdown-item command="priority:HIGH"> - 高</el-dropdown-item>
+                  <el-dropdown-item command="priority:URGENT"> - 紧急</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -152,22 +220,56 @@
         />
       </div>
     </div>
+
+    <el-dialog v-model="assignDialogVisible" title="批量分派" width="480px" :close-on-click-modal="false">
+      <el-form label-width="80px">
+        <el-form-item label="分派给">
+          <el-select v-model="batchForm.assigneeId" placeholder="请选择审核员" style="width:100%">
+            <el-option label="取消分派" :value="null" />
+            <el-option v-for="r in reviewers" :key="r.id" :label="r.displayName" :value="r.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="设置优先级" v-if="showPriorityInBatch">
+          <el-select v-model="batchForm.priority" placeholder="可选，不设置则不修改" style="width:100%" clearable>
+            <el-option label="低" value="LOW" />
+            <el-option label="普通" value="NORMAL" />
+            <el-option label="高" value="HIGH" />
+            <el-option label="紧急" value="URGENT" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="assignDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmBatchAssign">确认分派</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
-import { Clock, Warning, Document, RefreshRight, Flag, User, Search, Edit } from '@element-plus/icons-vue';
-import { getIssueList } from '@/api';
+import { ref, reactive, onMounted, computed } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { Clock, Warning, Document, RefreshRight, Flag, User, Search, Edit, UserFilled, UserAdd, ArrowDown } from '@element-plus/icons-vue';
+import { getIssueList, getReviewers, batchAssignIssues, assignIssue, updateIssuePriority } from '@/api';
+import { useAuthStore } from '@/store/auth';
 
+const router = useRouter();
 const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const statusCounts = ref({});
 const typeCounts = ref({});
+const reviewers = ref([]);
+const selectedItems = ref([]);
+const selectAllAcrossPages = ref(false);
+const assignDialogVisible = ref(false);
+const priorityDialogVisible = ref(false);
+const batchForm = reactive({ assigneeId: null, priority: null });
+const showPriorityInBatch = ref(true);
 
 const filter = reactive({
-  page: 1, pageSize: 10, status: 'ALL', reviewType: 'ALL', search: '',
+  page: 1, pageSize: 10, status: 'ALL', reviewType: 'ALL', priority: 'ALL', assigneeId: 'ALL', search: '',
 });
 
 const typeTabs = [
@@ -209,8 +311,78 @@ const ageTag = (a) => {
   return map[a] || { type: 'info', label: a };
 };
 
+const priorityTag = (p) => {
+  const map = {
+    LOW: { type: 'info', label: '低' },
+    NORMAL: { type: 'info', label: '普通' },
+    HIGH: { type: 'warning', label: '高' },
+    URGENT: { type: 'danger', label: '紧急' },
+  };
+  return map[p] || { type: 'info', label: p };
+};
+
+const isAllSelected = computed(() => selectedItems.value.length === list.value.length);
+
 const formatDate = (t) => t ? new Date(t).toLocaleDateString('zh-CN') : '';
 const formatDateTime = (t) => t ? new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+const goDetail = (id) => router.push('/reviews/' + id);
+
+const loadReviewers = async () => {
+  try {
+    reviewers.value = await getReviewers();
+  } catch (e) {}
+};
+
+const openBatchAssignDialog = () => {
+  batchForm.assigneeId = null;
+  batchForm.priority = null;
+  assignDialogVisible.value = true;
+};
+
+const openBatchPriorityDialog = () => {
+  batchForm.assigneeId = null;
+  batchForm.priority = null;
+  showPriorityInBatch.value = true;
+  assignDialogVisible.value = true;
+};
+
+const handleBatchAssignToMe = async () => {
+  const ids = selectedItems.value.map(i => i.id);
+  try {
+    const auth = useAuthStore();
+    await batchAssignIssues(ids, auth.user.id);
+    ElMessage.success(`已将 ${ids.length} 项分配给您`);
+    loadList();
+  } catch (e) {}
+};
+
+const confirmBatchAssign = async () => {
+  const ids = selectedItems.value.map(i => i.id);
+  try {
+    await batchAssignIssues(ids, batchForm.assigneeId, batchForm.priority);
+    ElMessage.success('批量操作成功');
+    assignDialogVisible.value = false;
+    loadList();
+  } catch (e) {}
+};
+
+const handleRowAction = async (cmd, row) => {
+  const [action, value] = cmd.split(':');
+  try {
+    if (action === 'assign') {
+      if (value === 'me') {
+        const auth = useAuthStore();
+        await assignIssue(row.id, auth.user.id);
+        ElMessage.success('已分配给您');
+      }
+    } else if (action === 'priority') {
+      await updateIssuePriority(row.id, value);
+      ElMessage.success('优先级已更新');
+    }
+    loadList();
+  } catch (e) {}
+};
 
 const loadList = async () => {
   loading.value = true;
@@ -225,7 +397,10 @@ const loadList = async () => {
   }
 };
 
-onMounted(loadList);
+onMounted(() => {
+  loadList();
+  loadReviewers();
+});
 </script>
 
 <style scoped>
@@ -275,4 +450,38 @@ onMounted(loadList);
 .issue-meta { font-size: 12px; color: #6b7280; margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .meta-divider { color: #d1d5db; }
 .issue-author { font-size: 12px; color: #374151; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+
+.batch-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #f8f9ff;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.selected-info {
+  font-size: 13px;
+  color: #6b7280;
+}
+.assignee-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+}
 </style>

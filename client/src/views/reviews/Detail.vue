@@ -35,6 +35,13 @@
                   {{ ageTag(issue.ageRating).label }}
                 </el-tag>
                 <el-tag size="large" type="info" effect="plain">v{{ issue.version }}</el-tag>
+                <el-tag v-if="issue.priority" :type="priorityTag(issue.priority).type" effect="light" size="large">
+                  优先级：{{ priorityTag(issue.priority).label }}
+                </el-tag>
+                <el-tag v-if="issue.assignee" type="info" effect="plain" size="large">
+                  <el-icon><User /></el-icon>
+                  处理人：{{ issue.assignee.displayName }}
+                </el-tag>
               </div>
             </div>
 
@@ -296,6 +303,24 @@
                   </el-tag>
                 </div>
               </div>
+              <div v-if="r.reasonMappings" class="check-results mb-8">
+                <div class="info-label">逐项检查结果：</div>
+                <div class="check-grid">
+                  <div v-for="(check, key) in checkResultMap" :key="key" class="check-item">
+                    <span class="check-name">{{ check.label }}</span>
+                    <el-tag v-if="r[key] === 'PASS'" size="small" type="success" effect="plain">
+                      <el-icon><CircleCheck /></el-icon> 通过
+                    </el-tag>
+                    <el-tag v-else-if="r[key] === 'FAIL'" size="small" type="danger" effect="plain">
+                      <el-icon><CircleClose /></el-icon> 不通过
+                    </el-tag>
+                    <el-tag v-else size="small" type="info" effect="plain">待确认</el-tag>
+                    <div v-if="r.reasonMappings[key] && r.reasonMappings[key].length > 0" class="fail-reasons">
+                      <el-tag v-for="reason in r.reasonMappings[key]" :key="reason" size="small" type="danger" effect="dark">{{ reason }}</el-tag>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div v-if="r.selectedReasons && r.selectedReasons.length" class="mb-8">
                 <div class="section-label">问题原因：</div>
                 <div class="tag-group mt-8">
@@ -407,6 +432,10 @@
             </div>
           </div>
 
+          <div v-if="pendingCount > 0 || failCount > 0" class="submit-warning mb-16">
+            <el-alert v-if="pendingCount > 0" :title="`还有 ${pendingCount} 项未完成检查`" type="warning" :closable="false" show-icon />
+            <el-alert v-else-if="failCount > 0 && form.overallResult === 'PASS'" title="整体通过时不能存在不通过项" type="error" :closable="false" show-icon />
+          </div>
           <div class="flex-row" style="justify-content:flex-end;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #f0f0f0">
             <el-button size="large" @click="$router.back()">取消</el-button>
             <el-button size="large" type="primary" :loading="submitting" @click="submitReview">
@@ -450,6 +479,18 @@ const checkItems = [
   { key: 'tagsCheck', label: '原作标签', icon: CollectionTag },
   { key: 'warningsCheck', label: '敏感提示', icon: Bell },
 ];
+
+const checkFields = ['coverCheck', 'synopsisCheck', 'trialPagesCheck', 'statementCheck', 'ageRatingCheck', 'tagsCheck', 'warningsCheck'];
+
+const checkResultMap = {
+  coverCheck: { label: '封面检查' },
+  synopsisCheck: { label: '简介检查' },
+  trialPagesCheck: { label: '试读页检查' },
+  statementCheck: { label: '作者声明检查' },
+  ageRatingCheck: { label: '年龄分级检查' },
+  tagsCheck: { label: '原作标签检查' },
+  warningsCheck: { label: '敏感提示检查' },
+};
 
 const form = reactive({
   overallResult: 'PENDING',
@@ -504,6 +545,14 @@ const ageTag = (a) => {
 const checkResultClass = (v) => ({ PASS: 'success', FAIL: 'danger', PENDING: 'info' }[v] || 'info');
 const iconColor = (item) => ({ PASS: '#10b981', FAIL: '#ef4444', PENDING: '#6b7280' }[form[item.key]]);
 
+const pendingCount = computed(() => checkFields.filter(f => form[f] === 'PENDING' || !form[f]).length);
+const failCount = computed(() => checkFields.filter(f => form[f] === 'FAIL').length);
+
+const priorityTag = (p) => {
+  const map = { LOW: { type: 'info', label: '低' }, NORMAL: { type: 'info', label: '普通' }, HIGH: { type: 'warning', label: '高' }, URGENT: { type: 'danger', label: '紧急' } };
+  return map[p] || { type: 'info', label: p };
+};
+
 const formatDateTime = (t) => t ? new Date(t).toLocaleString('zh-CN') : '';
 
 const scrollToCheck = async (idx) => {
@@ -556,6 +605,32 @@ const submitReview = async () => {
     if (!form.suggestionToAuthor.trim()) {
       ElMessage.warning('请填写给作者的修改建议');
       return;
+    }
+
+    const pendingFields = checkFields.filter(f => form[f] === 'PENDING' || !form[f]);
+    if (pendingFields.length > 0) {
+      ElMessage.warning(`还有 ${pendingFields.length} 项未完成检查，请先完成所有检查项`);
+      return;
+    }
+
+    if (form.overallResult === 'PASS') {
+      const failFields = checkFields.filter(f => form[f] !== 'PASS');
+      if (failFields.length > 0) {
+        ElMessage.error('整体通过时所有检查项必须为通过，请修正后重试');
+        return;
+      }
+    }
+
+    if (form.overallResult === 'FAIL') {
+      const failFields = checkFields.filter(f => form[f] === 'FAIL');
+      if (failFields.length === 0) {
+        ElMessage.warning('退回修改时至少需要标记一项为不通过');
+        return;
+      }
+      form.reasonMappings = {};
+      failFields.forEach(f => {
+        form.reasonMappings[f] = form.selectedReasons || [];
+      });
     }
 
     const actionText = form.overallResult === 'PASS' ? '通过上架' : '退回修改';
@@ -764,4 +839,35 @@ onMounted(async () => {
   padding: 12px;
   border: 1px dashed #fca5a5;
 }
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border-radius: 6px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.check-name {
+  font-weight: 500;
+  color: #374151;
+  min-width: 90px;
+}
+.fail-reasons {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding-left: 98px;
+}
+.mb-8 { margin-bottom: 8px; }
+.mb-16 { margin-bottom: 16px; }
 </style>

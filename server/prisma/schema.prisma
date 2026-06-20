@@ -18,31 +18,35 @@ model User {
 
   reviewsGiven   ReviewRecord[]  @relation("ReviewerRecords")
   issuesCreated  Issue[]         @relation("AuthorIssues")
+  issuesAssigned Issue[]         @relation("AssignedIssues")
   appealsFiled   Appeal[]        @relation("AppellantAppeals")
   sentMessages   AppealMessage[] @relation("SenderMessages")
   announcements  Announcement[]  @relation("AnnouncementAuthor")
 }
 
 model Issue {
-  id               Int      @id @default(autoincrement())
+  id               Int       @id @default(autoincrement())
   title            String
   coverImage       String
   synopsis         String
-  trialPages       String   // JSON array
+  trialPages       String    // JSON array
   authorStatement  String
-  ageRating        String   // GENERAL | TEENS | MATURE | ADULT
-  originalWorkTags String   // JSON array
-  contentWarnings  String   // JSON array
+  ageRating        String    // GENERAL | TEENS | MATURE | ADULT
+  originalWorkTags String    // JSON array
+  contentWarnings  String    // JSON array
   fileUrl          String
-  status           String   // PENDING | UNDER_REVIEW | APPROVED | REJECTED | NEEDS_REVISION | RESUBMITTED | REPORTED
-  reviewType       String   // NEW_SUBMISSION | RESUBMISSION | REPORT
+  status           String    // PENDING | UNDER_REVIEW | APPROVED | REJECTED | NEEDS_REVISION | RESUBMITTED | REPORTED
+  reviewType       String    // NEW_SUBMISSION | RESUBMISSION | REPORT
+  priority         String    @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
   authorId         Int
-  author           User     @relation("AuthorIssues", fields: [authorId], references: [id])
+  author           User      @relation("AuthorIssues", fields: [authorId], references: [id])
+  assigneeId       Int?
+  assignee         User?     @relation("AssignedIssues", fields: [assigneeId], references: [id])
   reportReason     String?
-  reportCount      Int      @default(0)
-  version          Int      @default(1)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  reportCount      Int       @default(0)
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   reviewRecords ReviewRecord[]
   versions      IssueVersion[]
@@ -83,6 +87,7 @@ model ReviewRecord {
   tagsCheck          String   @default("PENDING")
   warningsCheck      String   @default("PENDING")
   selectedReasons    String   // JSON array
+  reasonMappings     String?  // JSON object: { "coverCheck": [reasonIds], ... } 每项检查对应的原因
   reviewNote         String   @default("")
   suggestionToAuthor String   @default("")
   reviewedAt         DateTime @default(now())
@@ -102,6 +107,7 @@ model Appeal {
   issue             Issue    @relation(fields: [issueId], references: [id])
   appellantId       Int
   appellant         User     @relation("AppellantAppeals", fields: [appellantId], references: [id])
+  linkedReviewId    Int?     // 关联的审核记录ID，申诉针对哪次审核意见
   status            String   @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | REJECTED | CLOSED
   title             String
   description       String

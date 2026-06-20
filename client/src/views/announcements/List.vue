@@ -2,8 +2,8 @@
   <div class="page-container">
     <div class="page-header">
       <div>
-        <h2 class="page-title">规则公告管理</h2>
-        <div class="page-subtitle">发布平台发行规范、禁止内容说明和审核时效公告</div>
+        <h2 class="page-title">{{ auth.isAdmin ? '规则公告管理' : '平台规则' }}</h2>
+        <div class="page-subtitle">{{ auth.isAdmin ? '发布平台发行规范、禁止内容说明和审核时效公告' : '了解平台发行规范、禁止内容和审核时效' }}</div>
       </div>
       <div v-if="auth.isAdmin">
         <el-button type="primary" size="large" @click="openDialog()">
@@ -28,12 +28,12 @@
     </el-row>
 
     <div class="filter-bar">
-      <el-radio-group v-model="filter.status" @change="loadList()">
+      <el-radio-group v-if="auth.isAdmin" v-model="filter.status" @change="loadList()">
         <el-radio-button value="ACTIVE">已启用</el-radio-button>
         <el-radio-button value="ALL">全部</el-radio-button>
         <el-radio-button value="INACTIVE">已停用</el-radio-button>
       </el-radio-group>
-      <div style="margin-left:auto">
+      <div :style="{ marginLeft: auth.isAdmin ? 'auto' : '0' }">
         <el-input
           v-model="filter.search"
           placeholder="搜索公告标题"
@@ -315,15 +315,16 @@ const loadList = async () => {
   try {
     const params = {
       ...filter,
-      includeInactive: filter.status !== 'ACTIVE',
+      includeInactive: auth.isAdmin && filter.status !== 'ACTIVE',
     };
-    if (filter.status === 'INACTIVE') {
-      // 简单处理：前端后续再过滤
-    }
     const res = await getAnnouncementList(params);
     let items = res.items;
-    if (filter.status === 'INACTIVE') items = items.filter((i) => !i.isActive);
-    else if (filter.status === 'ACTIVE') items = items.filter((i) => i.isActive);
+    if (auth.isAdmin) {
+      if (filter.status === 'INACTIVE') items = items.filter((i) => !i.isActive);
+      else if (filter.status === 'ACTIVE') items = items.filter((i) => i.isActive);
+    } else {
+      items = items.filter((i) => i.isActive);
+    }
     list.value = items;
     total.value = res.total;
     typeCounts.value = res.typeCounts || {};
