@@ -26,14 +26,11 @@
           <el-badge v-if="statusCounts.UNDER_REVIEW" :value="statusCounts.UNDER_REVIEW" class="tab-badge" type="primary" />
         </template>
       </el-tab-pane>
-      <el-tab-pane label="已通过" name="APPROVED">
-        <template #label><el-icon style="color:#10b981"><CircleCheck /></el-icon> 已通过</template>
-      </el-tab-pane>
-      <el-tab-pane label="已驳回" name="REJECTED">
-        <template #label><el-icon style="color:#ef4444"><CircleClose /></el-icon> 已驳回</template>
-      </el-tab-pane>
-      <el-tab-pane label="已关闭" name="CLOSED">
-        <template #label><el-icon><SwitchButton /></el-icon> 已关闭</template>
+      <el-tab-pane label="已完成" name="COMPLETED">
+        <template #label>
+          <el-icon style="color:#10b981"><CircleCheck /></el-icon> 已完成
+          <el-badge v-if="statusCounts.COMPLETED" :value="statusCounts.COMPLETED" class="tab-badge" type="success" />
+        </template>
       </el-tab-pane>
     </el-tabs>
 
@@ -52,7 +49,7 @@
           批量分派
         </el-button>
         <el-button type="primary" :disabled="selectedItems.length === 0" @click="handleBatchAssignToMe">
-          <el-icon><UserAdd /></el-icon>
+          <el-icon><Plus /></el-icon>
           分配给我
         </el-button>
       </div>
@@ -167,7 +164,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="assign:me">
-                    <el-icon style="margin-right:4px"><UserAdd /></el-icon>分配给我
+                    <el-icon style="margin-right:4px"><Plus /></el-icon>分配给我
                   </el-dropdown-item>
                   <el-dropdown-item command="assign:other" divided>
                     <el-icon style="margin-right:4px"><UserFilled /></el-icon>分配给某人
@@ -228,8 +225,8 @@
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
-  Search, User, EditPen, Right, ChatDotRound, CircleCheck, CircleClose, Clock, Tickets, SwitchButton,
-  UserFilled, UserAdd, Flag, MoreFilled,
+  Search, User, EditPen, Right, ChatDotRound, CircleCheck, Clock, Tickets,
+  UserFilled, Plus, Flag, MoreFilled,
 } from '@element-plus/icons-vue';
 import { getAppealList, assignAppeal, batchAssignAppeals, getReviewers } from '@/api';
 import { useAuthStore } from '@/store/auth';
@@ -238,7 +235,7 @@ const auth = useAuthStore();
 const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
-const statusCounts = ref({ ALL: 0, PENDING: 0, UNDER_REVIEW: 0, APPROVED: 0, REJECTED: 0, CLOSED: 0 });
+const statusCounts = ref({ ALL: 0, PENDING: 0, UNDER_REVIEW: 0, APPROVED: 0, REJECTED: 0, CLOSED: 0, COMPLETED: 0 });
 const reviewers = ref([]);
 const selectedItems = ref([]);
 const selectAllAcrossPages = ref(false);

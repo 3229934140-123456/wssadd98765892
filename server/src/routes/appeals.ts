@@ -30,7 +30,13 @@ router.get('/', authenticate, requireRoles('ADMIN' as any, 'REVIEWER' as any), a
   try {
     const { status, page = '1', pageSize = '10', search, assigneeId } = req.query;
     const where: any = {};
-    if (status && status !== 'ALL') where.status = status;
+    if (status && status !== 'ALL') {
+      if (status === 'COMPLETED') {
+        where.status = { in: ['APPROVED', 'REJECTED', 'CLOSED'] };
+      } else {
+        where.status = status as string;
+      }
+    }
     if (assigneeId && assigneeId !== 'ALL') {
       if (assigneeId === 'UNASSIGNED') where.assigneeId = null;
       else where.assigneeId = parseInt(assigneeId as string, 10);
@@ -78,6 +84,7 @@ router.get('/', authenticate, requireRoles('ADMIN' as any, 'REVIEWER' as any), a
     for (const s of ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CLOSED']) {
       statusCounts[s] = await prisma.appeal.count({ where: { status: s } });
     }
+    statusCounts.COMPLETED = (statusCounts.APPROVED || 0) + (statusCounts.REJECTED || 0) + (statusCounts.CLOSED || 0);
     statusCounts.ALL = total;
 
     res.json({ items, total, page: pageNum, pageSize: size, totalPages: Math.ceil(total / size), statusCounts });
@@ -170,25 +177,38 @@ router.get('/:id', authenticate, requireRoles('ADMIN' as any, 'REVIEWER' as any)
       id: `submit-${appeal.id}`,
       type: 'SYSTEM',
       timestamp: appeal.createdAt,
-      content: `申诉提交，状态变为：${STATUS_LABELS[appeal.status] || appeal.status}`,
-      sender: { displayName: '系统', role: 'SYSTEM' },
+      content: `申诉于 ${new Date(appeal.createdAt).toLocaleString('zh-CN')} 提交`,
+      sender: appeal.appellant || { displayName: '创作者' },
       isSystem: true,
+      initialStatus: 'PENDING',
     });
 
     const statusChanges: any[] = [];
     let lastStatus = 'PENDING';
     for (const msg of appeal.messages) {
       if (msg.messageType === 'SYSTEM') {
-        timeline.push({
+        const statusMatch = msg.content?.match(/状态变为：(.+?)$/m);
+        const assignMatch = msg.content?.match(/已分配给：(.+?)$/m);
+        const noteMatch = msg.content?.match(/备注：(.+?)$/m);
+        const timelineItem: any = {
           id: `msg-${msg.id}`,
           type: msg.messageType,
           timestamp: msg.createdAt,
           content: msg.content,
           sender: msg.sender,
           isSystem: true,
-        });
-        const match = msg.content.match(/状态变为：(.+?)$/);
-        if (match) lastStatus = match[1];
+        };
+        if (statusMatch) {
+          timelineItem.statusChange = statusMatch[1].split('\n')[0].trim();
+        }
+        if (assignMatch) {
+          timelineItem.assigneeName = assignMatch[1];
+        }
+        if (noteMatch) {
+          timelineItem.note = noteMatch[1];
+        }
+        timeline.push(timelineItem);
+        if (statusMatch) lastStatus = statusMatch[1].split('\n')[0].trim();
       } else if (msg.messageType === 'INTERNAL_NOTE' || msg.isInternal) {
         timeline.push({
           id: `msg-${msg.id}`,

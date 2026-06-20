@@ -40,7 +40,7 @@
           设置优先级
         </el-button>
         <el-button type="primary" :disabled="selectedItems.length === 0" @click="handleBatchAssignToMe">
-          <el-icon><UserAdd /></el-icon>
+          <el-icon><Plus /></el-icon>
           分配给我
         </el-button>
       </div>

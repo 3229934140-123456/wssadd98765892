@@ -317,14 +317,18 @@
               <div v-if="item.type === 'SYSTEM'" class="timeline-system-card">
                 <div class="timeline-system-header">
                   <el-icon color="#7c6ef6"><Bell /></el-icon>
-                  <span class="timeline-system-title">{{ item.data?.title || '系统消息' }}</span>
+                  <span class="timeline-system-title">
+                    {{ item.initialStatus === 'PENDING' ? '申诉提交' : item.assigneeName ? '分派处理人' : '状态变更' }}
+                  </span>
+                  <el-tag v-if="item.initialStatus === 'PENDING'" size="small" type="warning" effect="dark">待处理</el-tag>
+                  <el-tag v-else-if="item.statusChange" size="small" :type="statusTagType(item.statusChange)" effect="dark">{{ item.statusChange }}</el-tag>
                 </div>
-                <div class="timeline-system-content">{{ item.data?.content }}</div>
-                <div v-if="item.data?.note" class="timeline-system-note">
-                  <el-icon><Edit /></el-icon> 备注：{{ item.data.note }}
+                <div class="timeline-system-content">{{ item.content }}</div>
+                <div v-if="item.note" class="timeline-system-note">
+                  <el-icon><Edit /></el-icon> 备注：{{ item.note }}
                 </div>
-                <div v-if="item.data?.operator" class="timeline-system-operator">
-                  <el-icon><User /></el-icon> 操作人：{{ item.data.operator.displayName }}
+                <div class="timeline-system-operator">
+                  <el-icon><User /></el-icon> {{ item.sender?.displayName || '系统' }}
                 </div>
               </div>
 
@@ -337,23 +341,23 @@
                   </el-tag>
                 </div>
                 <div class="timeline-message-meta">
-                  <span style="font-weight:600;font-size:13px;color:#374151">{{ item.data?.sender?.displayName }}</span>
+                  <span style="font-weight:600;font-size:13px;color:#374151">{{ item.sender?.displayName }}</span>
                   <el-tag size="small" type="primary" effect="plain">审核员</el-tag>
                 </div>
-                <div class="timeline-internal-content">{{ item.data?.content }}</div>
+                <div class="timeline-internal-content">{{ item.content }}</div>
               </div>
 
               <div v-else-if="item.type === 'REPLY'" :class="['timeline-reply-wrapper', { 'is-reviewer': isReviewer(item) }]">
-                <div class="message-avatar" :style="avatarStyle(item.data)">
-                  {{ item.data?.sender?.displayName?.[0] || 'U' }}
+                <div class="message-avatar" :style="avatarStyle(item)">
+                  {{ item.sender?.displayName?.[0] || 'U' }}
                 </div>
                 <div class="timeline-reply-content">
                   <div class="flex-row" style="gap:8px;margin-bottom:4px">
-                    <span style="font-weight:600;font-size:13px;color:#374151">{{ item.data?.sender?.displayName }}</span>
-                    <el-tag v-if="item.data?.sender?.role === 'AUTHOR'" size="small" type="info" effect="plain">创作者</el-tag>
+                    <span style="font-weight:600;font-size:13px;color:#374151">{{ item.sender?.displayName }}</span>
+                    <el-tag v-if="item.sender?.role === 'AUTHOR'" size="small" type="info" effect="plain">创作者</el-tag>
                     <el-tag v-else size="small" type="primary" effect="plain">审核员</el-tag>
                   </div>
-                  <div class="message-content">{{ item.data?.content }}</div>
+                  <div class="message-content">{{ item.content }}</div>
                 </div>
               </div>
             </el-timeline-item>
@@ -444,67 +448,65 @@ const selectedAssignee = ref('');
 
 const messages = computed(() => appeal.value?.messages || []);
 
-const generateTimelineFromMessages = () => {
+const timelineItems = computed(() => {
+  if (appeal.value?.timeline && appeal.value.timeline.length > 0) {
+    return appeal.value.timeline;
+  }
   const items = [];
   if (appeal.value) {
     items.push({
       id: 'submit-' + appeal.value.id,
       type: 'SYSTEM',
       timestamp: appeal.value.createdAt,
-      data: {
-        title: '申诉提交',
-        content: `申诉于 ${formatDateTime(appeal.value.createdAt)} 提交，状态变为：待处理`,
-        status: 'PENDING',
-      },
+      content: `申诉于 ${formatDateTime(appeal.value.createdAt)} 提交`,
+      sender: appeal.value.appellant || { displayName: '创作者' },
+      isSystem: true,
+      initialStatus: 'PENDING',
+    });
+    (appeal.value.messages || []).forEach((m) => {
+      items.push({
+        id: `msg-${m.id}`,
+        type: m.isInternal ? 'INTERNAL_NOTE' : 'REPLY',
+        timestamp: m.createdAt,
+        content: m.content,
+        sender: m.sender,
+        isInternal: m.isInternal,
+      });
     });
   }
-  messages.value.forEach((m) => {
-    items.push({
-      id: m.id,
-      type: m.isInternal ? 'INTERNAL_NOTE' : 'REPLY',
-      timestamp: m.createdAt,
-      data: m,
-    });
-  });
   return items.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-};
-
-const timelineItems = computed(() => {
-  if (appeal.value?.timeline && appeal.value.timeline.length > 0) {
-    return appeal.value.timeline;
-  }
-  return generateTimelineFromMessages();
 });
 
+const STATUS_LABELS = { PENDING: '待处理', UNDER_REVIEW: '处理中', APPROVED: '已通过', REJECTED: '已驳回', CLOSED: '已关闭' };
+
 const getTimelineIcon = (item) => {
-  switch (item.type) {
-    case 'SYSTEM':
-      return item.data?.status === 'APPROVED' ? CheckCircle : item.data?.status === 'REJECTED' ? CloseCircle : Bell;
-    case 'INTERNAL_NOTE':
-      return Lock;
-    case 'REPLY':
-      return ChatDotRound;
-    default:
-      return Clock;
+  if (item.initialStatus === 'PENDING') return Bell;
+  if (item.type === 'SYSTEM') {
+    if (item.statusChange === '已通过' || item.statusChange === 'APPROVED') return CheckCircle;
+    if (item.statusChange === '已驳回' || item.statusChange === 'REJECTED') return CloseCircle;
+    if (item.assigneeName) return UserFilled;
+    return Bell;
   }
+  if (item.type === 'INTERNAL_NOTE') return Lock;
+  return ChatDotRound;
 };
 
 const getTimelineColor = (item) => {
-  switch (item.type) {
-    case 'SYSTEM':
-      if (item.data?.status === 'APPROVED') return '#10b981';
-      if (item.data?.status === 'REJECTED') return '#ef4444';
-      return '#7c6ef6';
-    case 'INTERNAL_NOTE':
-      return '#f59e0b';
-    case 'REPLY':
-      return item.data?.sender?.role === 'AUTHOR' ? '#10b981' : '#3b82f6';
-    default:
-      return '#9ca3af';
+  if (item.initialStatus === 'PENDING') return '#7c6ef6';
+  if (item.type === 'SYSTEM') {
+    if (item.statusChange === '已通过' || item.statusChange === 'APPROVED') return '#10b981';
+    if (item.statusChange === '已驳回' || item.statusChange === 'REJECTED') return '#ef4444';
+    if (item.statusChange === '已关闭' || item.statusChange === 'CLOSED') return '#6b7280';
+    return '#7c6ef6';
   }
+  if (item.type === 'INTERNAL_NOTE') return '#f59e0b';
+  if (item.type === 'REPLY') {
+    return item.sender?.role === 'AUTHOR' ? '#10b981' : '#3b82f6';
+  }
+  return '#9ca3af';
 };
 
-const isReviewer = (item) => item.data?.sender?.role === 'ADMIN' || item.data?.sender?.role === 'REVIEWER';
+const isReviewer = (item) => item.sender?.role === 'ADMIN' || item.sender?.role === 'REVIEWER';
 
 const appealStatusLabel = (s) => ({ PENDING: '待处理', UNDER_REVIEW: '处理中', APPROVED: '已通过', REJECTED: '已驳回', CLOSED: '已关闭' }[s] || s);
 const appealStatusType = (s) => ({ PENDING: 'warning', UNDER_REVIEW: 'primary', APPROVED: 'success', REJECTED: 'danger', CLOSED: 'info' }[s] || '');
@@ -514,9 +516,17 @@ const reviewConclusionLabel = (c) => ({ APPROVED: '通过', NEEDS_REVISION: '要
 const reviewConclusionType = (c) => ({ APPROVED: 'success', NEEDS_REVISION: 'warning', REJECTED: 'danger' }[c] || 'info');
 const formatDateTime = (t) => t ? new Date(t).toLocaleString('zh-CN') : '';
 
-const avatarStyle = (m) => {
-  const colors = { ADMIN: '#ef4444', REVIEWER: '#7c6ef6', AUTHOR: '#10b981' };
-  return { background: m?.sender?.role ? colors[m.sender.role] : '#6b7280' };
+const avatarStyle = (item) => {
+  const colors = { ADMIN: '#ef4444', REVIEWER: '#7c6ef6', AUTHOR: '#10b981', SYSTEM: '#6b7280' };
+  return { background: colors[item?.sender?.role] || '#6b7280' };
+};
+
+const statusTagType = (statusChange) => {
+  if (statusChange === '已通过') return 'success';
+  if (statusChange === '已驳回') return 'danger';
+  if (statusChange === '处理中') return 'primary';
+  if (statusChange === '已关闭') return 'info';
+  return 'warning';
 };
 
 const objEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
